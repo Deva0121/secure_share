@@ -7,7 +7,7 @@
 <section class="card">
   <h2>Sealing keys</h2>
   <p class="muted">Secrets and files shared with you are sealed to your personal keys using hybrid post-quantum encryption: opening one without the keys means breaking both a classical and a post-quantum algorithm. Private keys stay in the server's keystore.</p>
-  <p>Sealing on this portal is <strong>{{ pgp_mode }}</strong>{% if pgp_mode == "prefer" %}: keys are created for you the first time they're needed{% elif pgp_mode == "required" %}: people can't share secrets with you until you have a key{% endif %}.</p>
+  <p>{% if pgp_mode == "off" %}Sealing is turned off on this portal.{% elif pgp_mode == "required" %}People can't share with you until you have keys.{% else %}Your keys are created the first time someone shares with you.{% endif %}</p>
   {% if key %}
   <dl class="dl"><dt>Algorithms</dt><dd>{{ suite }}</dd><dt>Fingerprint</dt><dd class="mono small wrap">{{ key.fingerprint }}</dd><dt>Expires</dt><dd>{{ key.expires_at|ts }}</dd></dl>
   {% else %}{{ empty("You don't have sealing keys yet") }}{% endif %}

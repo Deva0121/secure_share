@@ -15,9 +15,9 @@
   <dl class="dl">
     <dt>Generated</dt><dd>{{ report.generated_at|ts }}</dd>
     <dt>Overall</dt><dd>{{ badge("Passed", "ok") if report.passed else badge("Failed", "error") }}</dd>
-    <dt>Tests</dt><dd>{{ report.tests.tests }} run · {{ report.tests.failures }} failed · {{ report.tests.errors }} errors · {{ report.tests.skipped }} skipped</dd>
-    <dt>Dependencies</dt><dd>{{ report.dependencies.status }}{% if report.dependencies.vulnerabilities is defined %} · {{ report.dependencies.vulnerabilities }} known vulnerabilities{% endif %}{% if report.dependencies.reason %} <span class="muted">({{ report.dependencies.reason }})</span>{% endif %}</dd>
-    <dt>Malware scanner</dt><dd>{{ report.scanner.name }} · {{ "available" if report.scanner.available else "unavailable" }}</dd>
+    <dt>Tests</dt><dd>{{ report.tests.tests }} run, {{ report.tests.failures }} failed, {{ report.tests.errors }} errors, {{ report.tests.skipped }} skipped</dd>
+    <dt>Dependencies</dt><dd>{{ report.dependencies.status }}{% if report.dependencies.vulnerabilities is defined %}, {{ report.dependencies.vulnerabilities }} known vulnerabilities{% endif %}{% if report.dependencies.reason %} <span class="muted">({{ report.dependencies.reason }})</span>{% endif %}</dd>
+    <dt>Malware scanner</dt><dd>{{ report.scanner.name }}, {{ "available" if report.scanner.available else "unavailable" }}</dd>
   </dl>
   {% else %}
   <p class="muted">No scan has been run yet. On the server, run:</p>

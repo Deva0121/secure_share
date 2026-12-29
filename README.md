@@ -52,7 +52,8 @@ backend/ssd/            shared core: crypto, keystore, logging redaction, auth (
 backend/ssd/portal/     config, db, webauth, http hardening, service layer, secrets, files, pgp, scanner, reports, app
 frontend/components/    base.html, auth_base.html, _ui.html macros
 frontend/pages/         auth, dashboard, secrets, files, audit, admin, settings
-frontend/styles|scripts CSS design system, CSP-safe JS (progressive enhancement)
+frontend/styles|scripts CSS design system (security-envelope theme), CSP-safe JS (progressive enhancement)
+frontend/assets/        self-hosted Atkinson Hyperlegible fonts (SIL Open Font License), envelope tint pattern
 config/                 portal-dev.toml, portal-production.example.toml
 tests/                  backend, authentication, authorization, api, security, frontend
 docs/                   threat model, security test map, deployment, limitations

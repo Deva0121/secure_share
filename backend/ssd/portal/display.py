@@ -39,6 +39,8 @@ def relative(ts: float | None, now: float) -> str:
     d = int(ts - now)
     past = d < 0
     d = abs(d)
+    if d == 0:
+        return "just now"
     if d < 60:
         s = f"{d}s"
     elif d < 3600:

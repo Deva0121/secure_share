@@ -1,4 +1,4 @@
-{% from "_ui.html" import icon, brand, copyright_line, csrf with context %}<!doctype html>
+{% from "_ui.html" import icon, brand, envelope, copyright_line, csrf with context %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -17,12 +17,7 @@
     {% block content %}{% endblock %}
   </section>
   <aside class="auth-aside" aria-hidden="true">
-    <ul class="auth-points">
-      <li>{{ icon("lock", 18) }}<span>AES-256-GCM encryption at rest</span></li>
-      <li>{{ icon("check", 18) }}<span>Owner approval before every view</span></li>
-      <li>{{ icon("eye", 18) }}<span>One-time, timed reveal</span></li>
-      <li>{{ icon("audit", 18) }}<span>Tamper-evident audit trail</span></li>
-    </ul>
+    {{ envelope() }}
   </aside>
 </main>
 <footer class="footer footer-auth">{{ copyright_line() }}</footer>

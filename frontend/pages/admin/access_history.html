@@ -10,7 +10,7 @@
   <tbody>{% for r in rows %}<tr>
     <td class="small nowrap">{{ r.ts|ts }}</td><td>{{ r.email }}</td><td>{{ badge(r.action|capitalize, "neutral") }}</td>
     <td>{% if r.role %}{{ role_badge(r.role, role_labels.get(r.role)) }}{% endif %}</td><td class="small">{{ r.actor }}</td>
-    <td class="small">{{ r.justification or "—" }}{% if r.ticket %} · {{ r.ticket }}{% endif %}</td>
+    <td class="small">{{ r.justification or "—" }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table>
 {% else %}<div class="card-pad">{{ empty("No history yet") }}</div>{% endif %}

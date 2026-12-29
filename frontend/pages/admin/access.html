@@ -25,7 +25,7 @@
 <table class="table">
   <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Granted</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>{% for r in rows %}<tr>
-    <td><span class="strong">{{ r.email }}</span>{% if r.justification %}<br><span class="small muted">{{ r.justification }}{% if r.ticket %} · {{ r.ticket }}{% endif %}</span>{% endif %}</td>
+    <td><span class="strong">{{ r.email }}</span>{% if r.justification %}<br><span class="small muted">{{ r.justification }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</span>{% endif %}</td>
     <td>{{ role_badge(r.role, role_labels.get(r.role)) }}</td><td>{{ status_badge(r.status) }}</td>
     <td class="small">{{ r.granted_at|ts }}<br><span class="muted">by {{ r.granted_by }}</span></td>
     <td class="small nowrap">{{ r.expires_at|ts if r.expires_at else "Never" }}</td>

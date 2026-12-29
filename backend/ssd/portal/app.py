@@ -406,7 +406,7 @@ def files_upload():
     up = [(fs.filename or "", fs.stream) for fs in request.files.getlist("files")]
     try:
         ids = _p().files.upload(a, up, request.form.get("recipients", ""), _int("expires_hours"))
-        flash(f"{len(ids)} file(s) scanned, encrypted and shared.", "ok")
+        flash(f"{len(ids)} file{'s' if len(ids) != 1 else ''} scanned, encrypted and shared.", "ok")
     except (Invalid, Conflict) as e:
         flash(e.public, "error")
     return redirect(url_for("pages.files"))
