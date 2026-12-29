@@ -27,12 +27,44 @@ EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 # Harmless sample that AMSI engines report on purpose. Split so this source file never matches itself.
 AMSI_SAMPLE = ("AMSI Test Sample: " + "7e72c3ce-861b-4339" + "-8740-0ac1484c1386").encode()
 REALTIME = "Removed by real-time protection"
-# ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED: real-time protection refused access to the file.
-_AV_WINERRORS = (225, 226)
+# Harmless stand-in for malware. Tests use it so that real antivirus software doesn't interfere with them.
+TEST_MARKER = b"SECURE-SHARE-HARMLESS-TEST-MALWARE"
+# Windows error codes
+_VIRUS = (225, 226)          # ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED
+_MISSING = (2, 3)            # file or path not found
+_BUSY = (5, 32, 303)         # access denied, sharing violation, delete pending
 
 
-def blocked_by_antivirus(exc: OSError) -> bool:
-    return getattr(exc, "winerror", None) in _AV_WINERRORS
+def _open_error(path: Path) -> int:
+    """The Windows error code for opening a file, or 0. Python's open() reports a virus only as EINVAL."""
+    if sys.platform != "win32":
+        return 0 if Path(path).exists() else 2
+    import ctypes  # pragma: no cover - Windows only
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k32.CreateFileW(str(path), 0x80000000, 7, None, 3, 0, None)
+    if handle == ctypes.c_void_p(-1).value:
+        return ctypes.get_last_error() or 1
+    k32.CloseHandle(handle)
+    return 0
+
+
+def antivirus_took(path: Path, exc: OSError | None = None) -> bool:
+    """True when real-time protection locked or removed a file that we wrote to quarantine ourselves."""
+    if getattr(exc, "winerror", None) in _VIRUS:
+        return True
+    for _ in range(10):
+        code = _open_error(path)
+        if code in _VIRUS or code in _MISSING:
+            return True
+        if code not in _BUSY:
+            return False
+        time.sleep(0.3)  # the antivirus may still be deciding
+    return False
 
 
 @dataclass(frozen=True)
@@ -47,10 +79,7 @@ class Scanner(ABC):
     label: str
 
     @abstractmethod
-    def scan(self, path: Path) -> str: ...
-
-    def scan_file(self, path: Path) -> Scan:
-        return Scan(self.scan(path))
+    def scan_file(self, path: Path) -> Scan: ...
 
     def scan_text(self, data: bytes) -> Scan:
         return Scan(UNKNOWN, detail="This engine cannot inspect text")
@@ -65,6 +94,7 @@ class Scanner(ABC):
         """Human-readable facts for the Security page. May be slow."""
         return {}
 
+    file_sample = EICAR
     text_sample = EICAR
 
 
@@ -106,9 +136,6 @@ class DefenderScanner(Scanner):
         folder = Path(self.exe).parent.name
         return folder if folder[:1].isdigit() else ""
 
-    def scan(self, path: Path) -> str:
-        return self.scan_file(path).verdict
-
     def scan_file(self, path: Path) -> Scan:
         if not self.available():
             return Scan(UNKNOWN, detail="Microsoft Defender was not found")
@@ -128,6 +155,8 @@ class DefenderScanner(Scanner):
                 result = self._parse(proc.returncode, proc.stdout or b"", path)
                 if result.verdict != UNKNOWN:
                     return result
+                if antivirus_took(path):  # can't be scanned because real-time protection already has it
+                    return Scan(INFECTED, REALTIME)
                 if attempt + 1 < self.ATTEMPTS:
                     time.sleep(1 + attempt)
         log.warning("defender scan did not complete: %s", result.detail)
@@ -229,26 +258,30 @@ class DevEicarScanner(Scanner):
     """Development stand-in: flags the EICAR test string. Refused outside development."""
 
     name = "dev-eicar"
-    label = "Test scanner (EICAR only)"
+    label = "Test scanner (test files only)"
+    file_sample = text_sample = TEST_MARKER
 
-    def scan(self, path: Path) -> str:
+    @staticmethod
+    def _match(data: bytes) -> str:
+        return "EICAR-Test-File" if EICAR in data else "Harmless-Test-Malware" if TEST_MARKER in data else ""
+
+    def scan_file(self, path: Path) -> Scan:
         tail = b""
         try:
             with open(path, "rb") as f:
                 while chunk := f.read(4 * 1024 * 1024):
-                    if EICAR in tail + chunk:
-                        return INFECTED
-                    tail = chunk[-len(EICAR):]
+                    if threat := self._match(tail + chunk):
+                        return Scan(INFECTED, threat)
+                    tail = (tail + chunk)[-len(EICAR):]
         except OSError as exc:
-            return INFECTED if blocked_by_antivirus(exc) else UNKNOWN
-        return CLEAN
-
-    def scan_file(self, path: Path) -> Scan:
-        v = self.scan(path)
-        return Scan(v, "EICAR-Test-File" if v == INFECTED else "")
+            if antivirus_took(path, exc):
+                return Scan(INFECTED, REALTIME)
+            return Scan(UNKNOWN, detail="The file could not be read")
+        return Scan(CLEAN)
 
     def scan_text(self, data: bytes) -> Scan:
-        return Scan(INFECTED, "EICAR-Test-File") if EICAR in data else Scan(CLEAN)
+        threat = self._match(data)
+        return Scan(INFECTED, threat) if threat else Scan(CLEAN)
 
 
 def get_scanner(cfg: PortalConfig) -> Scanner:

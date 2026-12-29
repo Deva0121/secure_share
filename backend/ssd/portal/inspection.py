@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ..auth.rbac import Permission
 from ..crypto import new_token
-from .scanner import CLEAN, EICAR, INFECTED, REALTIME, UNKNOWN, Scan, Scanner, blocked_by_antivirus
+from .scanner import CLEAN, INFECTED, REALTIME, UNKNOWN, Scan, Scanner, antivirus_took
 from .service import Actor, PortalService
 
 EXEMPT = "exempt"
@@ -87,13 +87,13 @@ class InspectionService:
         self.svc.require(actor, Permission.VIEW_SECURITY, stepup=True)
         out: list[tuple[str, bool]] = []
         for label, data, want in (("Passes a clean file", b"Secure Share scanner test", CLEAN),
-                                  ("Blocks the EICAR test file", EICAR, INFECTED)):
+                                  ("Blocks a test virus file", self.scanner.file_sample, INFECTED)):
             p = Path(folder) / (new_token() + ".q")
             try:
                 p.write_bytes(data)
                 res = self.scanner.scan_file(p)
             except OSError as exc:
-                res = Scan(INFECTED, REALTIME) if blocked_by_antivirus(exc) else Scan(UNKNOWN, detail="File error")
+                res = Scan(INFECTED, REALTIME) if antivirus_took(p, exc) else Scan(UNKNOWN, detail="File error")
             finally:
                 try:
                     p.unlink()

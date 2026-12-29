@@ -12,7 +12,7 @@ import pytest
 from conftest import DOMAIN, stepup
 from ssd.portal import scanner as sc
 from ssd.portal.inspection import detect_type, runs_code
-from ssd.portal.scanner import CLEAN, EICAR, INFECTED, UNKNOWN, DefenderScanner, Scan, amsi_verdict
+from ssd.portal.scanner import CLEAN, INFECTED, TEST_MARKER, UNKNOWN, DefenderScanner, Scan, amsi_verdict
 
 BOB = f"bob@{DOMAIN}"
 
@@ -43,7 +43,7 @@ def test_every_file_type_is_accepted_when_clean(login, portal, name, content):
 
 def test_one_bad_file_does_not_stop_the_others(login, portal):
     bob = login("bob")
-    r = send(login("alice"), [("ok.txt", b"fine"), ("bad.zip", b"xx" + EICAR), ("ok2.txt", b"fine")],
+    r = send(login("alice"), [("ok.txt", b"fine"), ("bad.zip", b"xx" + TEST_MARKER), ("ok2.txt", b"fine")],
              headers={"Accept": "application/json"})
     got = [(x["name"], x["ok"], x["verdict"]) for x in r.get_json()["results"]]
     assert got == [("ok.txt", True, "clean"), ("bad.zip", False, "infected"), ("ok2.txt", True, "clean")]
@@ -54,14 +54,14 @@ def test_one_bad_file_does_not_stop_the_others(login, portal):
 
 def test_blocked_file_tells_nobody_but_the_sender(login, portal):
     login("bob")
-    send(login("alice"), [("bad.exe", EICAR)])
+    send(login("alice"), [("bad.exe", TEST_MARKER)])
     assert portal.db.one("SELECT COUNT(*) n FROM notifications")["n"] == 0
 
 
 @pytest.mark.parametrize("type_", ["api_key", "text", "connection", "certificate"])
 def test_text_secrets_are_inspected(login, portal, type_):
     alice = login("alice")
-    r = secret(alice, type_, "x " + EICAR.decode())
+    r = secret(alice, type_, "x " + TEST_MARKER.decode())
     assert r.status_code == 400 and "antivirus found malware" in r.get_data(as_text=True)
     assert portal.db.one("SELECT COUNT(*) n FROM secrets")["n"] == 0
     assert secret(alice, type_, "harmless").status_code == 200
@@ -109,14 +109,14 @@ def test_detect_type(head, ext, label, code):
 # ---- auditors ----------------------------------------------------------------------------------
 def test_auditor_reads_results_and_user_cannot(login, portal):
     alice = login("alice")
-    send(alice, [("report.pdf", b"%PDF ok"), ("bad.exe", EICAR)])
+    send(alice, [("report.pdf", b"%PDF ok"), ("bad.exe", TEST_MARKER)])
     assert alice.get("/audit/scans").status_code == 403
     aud = login("aud", role="auditor")
     portal.db.run("UPDATE sessions SET auth_time=0")
     assert "/auth/stepup" in aud.get("/audit/scans").headers["Location"]
     stepup(aud)
     html = aud.get("/audit/scans").get_data(as_text=True)
-    assert "report.pdf" in html and "bad.exe" in html and "EICAR-Test-File" in html
+    assert "report.pdf" in html and "bad.exe" in html and "Harmless-Test-Malware" in html
     blocked = aud.get("/audit/scans?result=infected").get_data(as_text=True)
     assert "bad.exe" in blocked and "report.pdf" not in blocked
     out = aud.post("/audit/scans/export", {"result": ""}).get_data().decode("utf-8-sig")
@@ -124,11 +124,11 @@ def test_auditor_reads_results_and_user_cannot(login, portal):
 
 
 def test_every_result_links_to_the_tamper_evident_log(login, portal):
-    send(login("alice"), [("bad.exe", EICAR)])
+    send(login("alice"), [("bad.exe", TEST_MARKER)])
     r = portal.db.one("SELECT * FROM scan_results")
     e = portal.audit.get(r["audit_id"])
     assert (e["event"], e["outcome"], e["share_ref"]) == ("file.scan", "denied", r["ref"])
-    assert "EICAR-Test-File" in e["details_json"] and portal.audit.verify_chain()[0]
+    assert "Harmless-Test-Malware" in e["details_json"] and portal.audit.verify_chain()[0]
 
 
 def test_scanner_self_test_is_for_administrators(login, portal):
@@ -235,3 +235,46 @@ def test_antivirus_blocking_the_upload_itself_counts_as_malware(login, portal, m
     send(login("alice"), [("bad.exe", b"x")])
     assert portal.db.one("SELECT verdict, threat FROM scan_results") == {
         "verdict": "infected", "threat": "Removed by real-time protection"}
+
+
+@pytest.mark.parametrize("codes,taken", [
+    ([225], True), ([226], True), ([2], True),          # locked as a virus, or already deleted
+    ([5, 5, 2], True), ([32, 225], True), ([32, 0], False),   # still busy, then decided
+    ([0], False), ([5] * 10, False), ([1], False)])
+def test_realtime_protection_is_recognised_by_windows_error_code(tmp_path, monkeypatch, codes, taken):
+    seq = iter(codes)
+    monkeypatch.setattr(sc, "_open_error", lambda p: next(seq))
+    monkeypatch.setattr(sc.time, "sleep", lambda s: None)
+    assert sc.antivirus_took(tmp_path / "x", OSError(22, "Invalid argument")) is taken
+
+
+def test_locked_file_is_recorded_as_malware_not_unknown(login, portal, monkeypatch):
+    """What Windows does with a real virus: the file exists, but opening it fails with a bare EINVAL."""
+    real = open
+
+    def locked(path, mode="r", *a, **k):
+        if str(path).endswith(".q") and "r" in mode:
+            raise OSError(22, "Invalid argument")
+        return real(path, mode, *a, **k)
+    monkeypatch.setattr(sc, "open", locked, raising=False)
+    monkeypatch.setattr(sc, "_open_error", lambda p: 225)
+    send(login("alice"), [("bad.exe", b"x")])
+    assert portal.db.one("SELECT verdict, threat FROM scan_results") == {
+        "verdict": "infected", "threat": "Removed by real-time protection"}
+    assert portal.db.one("SELECT COUNT(*) n FROM files")["n"] == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows API")
+def test_windows_error_codes_on_ordinary_files(tmp_path):
+    f = tmp_path / "x"
+    assert sc._open_error(f) == 2
+    f.write_bytes(b"ok")
+    assert sc._open_error(f) == 0
+
+
+def test_defender_reports_a_locked_file_as_malware(tmp_path, monkeypatch):
+    exe, f = tmp_path / "e.exe", tmp_path / "x"
+    exe.write_bytes(b""), f.write_bytes(b"x")
+    monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: sc.subprocess.CompletedProcess(a, 2, b"Failed", b""))
+    monkeypatch.setattr(sc, "_open_error", lambda p: 225)
+    assert DefenderScanner(str(exe)).scan_file(f) == Scan(INFECTED, "Removed by real-time protection")

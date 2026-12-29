@@ -18,7 +18,7 @@ from .crypto_store import Vault
 from .display import mask_email
 from .inspection import MESSAGES, InspectionService, detect_type
 from .pgp import PgpError, PgpService
-from .scanner import CLEAN, INFECTED, REALTIME, Scan, Scanner, blocked_by_antivirus
+from .scanner import CLEAN, INFECTED, REALTIME, Scan, Scanner, antivirus_took
 from .service import Actor, Conflict, Gone, Invalid, NotFound, PortalService
 
 log = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ class FilesService:
             try:
                 size, digest, head = self._receive(stream, q)
             except OSError as exc:
-                if not blocked_by_antivirus(exc):
+                if not antivirus_took(q, exc):
                     raise
                 self.inspection.record(actor, "file", Scan(INFECTED, REALTIME), ref=fid, name=filename, ext=ext,
                                        detected="Not read")
@@ -162,7 +162,7 @@ class FilesService:
                     wrapped, total, stored_digest = self.vault.encrypt_file(fid, src, dst)
             except OSError as exc:
                 _remove(dest)
-                if not blocked_by_antivirus(exc) and q.exists():
+                if not antivirus_took(q, exc):
                     raise
                 self.inspection.record(actor, "file", Scan(INFECTED, REALTIME), ref=fid, name=filename, ext=ext,
                                        size=size, sha256=digest, detected=detected)
