@@ -3,18 +3,20 @@
 {% block title %}Sign in{% endblock %}
 {% block content %}
 <h1 class="auth-title">Sign in</h1>
-<p class="muted">Share credentials and files with colleagues, with owner approval and a full audit trail.</p>
 {% if message %}<div class="alert alert-error" role="alert">{{ icon("alert", 18) }}<span>{{ message }}</span></div>{% endif %}
-<a class="btn btn-primary btn-block" href="{{ url_for('auth.start', next=next) }}">{{ icon("shield", 18) }}<span>Continue with {{ provider_name or "your account" }}</span></a>
+<a class="btn btn-primary btn-block" href="{{ url_for('auth.start', next=next) }}"><span>Continue with {{ provider_name or "your account" }}</span></a>
 <p class="fine">{% if require_mfa %}Multi-factor authentication is required. {% else %}Turn on 2-Step Verification for your account. {% endif %}Only {{ domains|join(', ') }} accounts can sign in.</p>
 {% if dev_login %}
 <details class="dev-login">
-  <summary>Developer sign-in <span class="badge b-warn">development only</span></summary>
+  <summary>Developer sign-in (development only)</summary>
   <form method="post" action="{{ url_for('auth.dev_login') }}" class="stack">
     {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
     <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="username" placeholder="name@example.com"></label>
     {% if idp_mode %}
     <label class="field"><span>Role</span><select name="role"><option value="user">User</option><option value="administrator">Administrator</option><option value="auditor">Auditor</option></select></label>
+    {% endif %}
+    {% if not idp_mode %}
+    <label class="field"><span>Try it as</span><select name="role"><option value="">My current role</option><option value="user">User</option><option value="administrator">Administrator</option><option value="auditor">Auditor</option></select></label>
     {% endif %}
     <button type="submit" class="btn btn-secondary btn-block">Sign in (dev)</button>
   </form>

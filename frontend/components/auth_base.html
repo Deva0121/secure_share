@@ -11,20 +11,16 @@
   <link rel="stylesheet" href="/ui/styles/pages/auth.css">
 </head>
 <body class="auth-body">
-<main id="main" class="auth-wrap">
-  <section class="auth-card">
-    <div class="auth-brand">{{ brand(44) }}</div>
-    {% block content %}{% endblock %}
-  </section>
-  <aside class="auth-aside" aria-hidden="true">
-    <ul class="auth-points">
-      <li>{{ icon("lock", 18) }}<span>AES-256-GCM encryption at rest</span></li>
-      <li>{{ icon("check", 18) }}<span>Owner approval before every view</span></li>
-      <li>{{ icon("eye", 18) }}<span>One-time, timed reveal</span></li>
-      <li>{{ icon("audit", 18) }}<span>Tamper-evident audit trail</span></li>
-    </ul>
+<div class="auth-wrap">
+  <aside class="auth-story">
+    {{ brand(48) }}
+    <p class="auth-line">Pass it on.<br>Leave no copy.</p>
+    <ul class="auth-roles"><li><strong>Users</strong> share secrets and files, and decide who opens them.</li><li><strong>Administrators</strong> manage people, not other people's secrets.</li><li><strong>Auditors</strong> see every scan and every step.</li></ul>
   </aside>
-</main>
+  <main id="main" class="auth-card">
+    {% block content %}{% endblock %}
+  </main>
+</div>
 <footer class="footer footer-auth">{{ copyright_line() }}</footer>
 <script src="/ui/scripts/base.js"></script>
 </body>

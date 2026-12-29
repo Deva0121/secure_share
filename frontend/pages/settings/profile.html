@@ -2,8 +2,7 @@
 {% from "_ui.html" import icon, badge, role_badge, page_header with context %}
 {% block title %}Settings{% endblock %}
 {% block content %}
-{{ page_header("Settings") }}
-<nav class="tabs" aria-label="Settings"><a class="tab active" aria-current="page" href="{{ url_for('pages.settings') }}">Profile</a>{% if actor.can(P.MANAGE_KEYS) %}<a class="tab" href="{{ url_for('pages.settings_keys') }}">Keys</a>{% endif %}<a class="tab" href="{{ url_for('pages.settings_notifications') }}">Notifications</a></nav>
+{{ page_header("Your profile") }}
 <section class="card">
   <dl class="dl">
     <dt>Name</dt><dd>{{ actor.name }}</dd>

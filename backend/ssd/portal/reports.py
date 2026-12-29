@@ -19,15 +19,25 @@ def rows_for_export(events: list[dict]) -> list[list[str]]:
     return out
 
 
+SCAN_COLUMNS = ("id", "time", "kind", "name", "content", "size", "sha256", "result", "threat or reason", "engine",
+                "engine version", "shared by", "audit event")
+
+
+def scan_rows(results: list[dict]) -> list[list[str]]:
+    keys = ("kind", "name", "detected", "size", "sha256", "verdict", "threat", "engine", "engine_version",
+            "owner_email", "audit_id")
+    return [[str(r["id"]), fmt_ts(r["ts"]), *("" if r[k] is None else str(r[k]) for k in keys)] for r in results]
+
+
 def _neutralise(cell: str) -> str:
     """Prevent CSV/formula injection when opened in spreadsheet software."""
     return "'" + cell if cell[:1] in ("=", "+", "-", "@", "\t", "\r") else cell
 
 
-def to_csv(rows: list[list[str]]) -> bytes:
+def to_csv(rows: list[list[str]], columns: tuple[str, ...] = COLUMNS) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(COLUMNS)
+    w.writerow(columns)
     for r in rows:
         w.writerow([_neutralise(c) for c in r])
     return buf.getvalue().encode("utf-8-sig")

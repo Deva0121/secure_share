@@ -71,10 +71,27 @@ def test_tampered_package_rejected(papp):
     assert VALUE not in bob.post(f"/secrets/{sid}/retrieve").get_data(as_text=True)
 
 
-def test_prefer_mode_falls_back_to_vault_with_audit(make_app):
+def test_prefer_mode_creates_missing_keys_and_seals(make_app):
     app = make_app(pgp_mode="prefer")
     p = app.extensions["ssp"]
-    alice, bob = _login(app, "alice"), _login(app, "bob")
-    sid = re.search(r'/secrets/([A-Za-z0-9_-]{43})"', _create(alice).get_data(as_text=True)).group(1)
-    assert p.db.one("SELECT ciphertext FROM secrets")["ciphertext"] is not None
+    alice = _login(app, "alice")
+    assert p.pgp.public(f"bob@{DOMAIN}") is None  # bob has never signed in
+    assert _create(alice).status_code == 200
+    s = p.db.one("SELECT * FROM secrets")
+    assert s["sealed"] == 1 and s["ciphertext"] is None and s["wrapped_dek"] is None
+    assert p.pgp.public(f"bob@{DOMAIN}") is not None
+
+
+def test_prefer_mode_falls_back_to_vault_with_audit(make_app, monkeypatch):
+    from ssd.portal.pgp import PgpError
+    app = make_app(pgp_mode="prefer")
+    p = app.extensions["ssp"]
+    alice = _login(app, "alice")
+
+    def broken(*a, **k):
+        raise PgpError("no key")
+    monkeypatch.setattr(p.pgp, "seal", broken)
+    assert _create(alice).status_code == 200
+    s = p.db.one("SELECT * FROM secrets")
+    assert s["ciphertext"] is not None and s["sealed"] == 0
     assert p.audit.query(event="secret.pgp_fallback")

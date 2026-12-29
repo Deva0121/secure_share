@@ -11,3 +11,11 @@
 - **Device and network policy engines aren't enforced.** English only.
 - **The browser can't always clear the clipboard.** Reveal pages clear it after 30 s only when the browser allows it, and only if the clipboard still holds our value.
 - **Builds aren't byte-for-byte reproducible.**
+- **Post-quantum protection covers sealing, not every connection.** Secrets and file keys are sealed with ML-KEM-768 and ML-DSA-65 alongside the classical algorithms. HTTPS is handled by the reverse proxy: enable the `X25519MLKEM768` TLS 1.3 group there, or recorded traffic is only classically protected. Sign-in tokens are still RS256, which the identity provider controls.
+- **Rotating keys makes earlier packages unreadable**, both sent and received, because only the current key pair is kept.
+- **The sealing design is built from standard algorithms but hasn't had an independent review.**
+- **Antivirus finds known malware, not all malware.** A clean result isn't a guarantee. Password-protected archives can't be opened by any engine, so their contents aren't checked.
+- **Passwords aren't inspected, by design.** The Password type is limited to one line of 256 characters so it can't be used to carry scripts past the scanner.
+- **Uploads are briefly unencrypted on the server's disk** (the web server's temporary folder and `quarantine/`) while they are received and scanned. Keep both on an encrypted volume.
+- **Files are scanned one at a time**, because Defender's command-line tool fails at random when several scans run together. Large uploads from many people at once will queue.
+- **Scan results are ordinary database rows.** The matching `file.scan` and `secret.scan` events in the audit log are the tamper-evident record.

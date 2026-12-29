@@ -14,7 +14,9 @@ from ..auth.rbac import Permission
 from ..crypto import CryptoError, generate_pin, hash_pin, new_token, verify_pin
 from .crypto_store import Vault
 from .display import mask_email
+from .inspection import MESSAGES, InspectionService
 from .pgp import PgpError, PgpService
+from .scanner import CLEAN
 from .service import (Actor, Conflict, Forbidden, Gone, Invalid, Locked, NotFound, PortalService,
                       StepUpRequired)
 
@@ -23,6 +25,7 @@ log = logging.getLogger(__name__)
 SECRET_TYPES = {"password": "Password", "api_key": "API key", "text": "Text", "connection": "Connection string",
                 "certificate": "Certificate / key"}
 OPEN_REQUEST = ("pending", "approved")
+PASSWORD_MAX = 256
 PIN_RE = re.compile(r"^\d{4,12}$")
 
 
@@ -45,10 +48,12 @@ class Created:
 
 
 class SecretsService:
-    def __init__(self, svc: PortalService, vault: Vault, pgp: PgpService, pepper: bytes) -> None:
+    def __init__(self, svc: PortalService, vault: Vault, pgp: PgpService, pepper: bytes,
+                 inspection: InspectionService) -> None:
         self.svc, self.db, self.cfg = svc, svc.db, svc.cfg
         self.vault, self.pgp = vault, pgp
         self._pepper = pepper
+        self.inspection = inspection
 
     # ---- owner side ------------------------------------------------------------------------
     def create(self, actor: Actor, *, name: str, type: str, value: str, recipients: str,
@@ -66,6 +71,9 @@ class SecretsService:
             raise Invalid("The secret value is empty.")
         if len(raw) > self.cfg.max_secret_bytes:
             raise Invalid("The secret value is too large.")
+        # Passwords skip inspection, so they must look like one: this stops a script being labelled "password".
+        if type == "password" and (len(value) > PASSWORD_MAX or "\n" in value.strip("\r\n")):
+            raise Invalid(f"A password is one line of up to {PASSWORD_MAX} characters. Choose another type for this.")
         emails = self.svc.normalise_recipients(recipients, actor)
         if expires_minutes not in self.cfg.expiry_options:
             raise Invalid("Choose an expiry from the list.")
@@ -80,21 +88,20 @@ class SecretsService:
         pin_hash = hash_pin(pin, self._pepper) if pin else None
 
         sid = new_token()
-        packages: dict[str, bytes] = {}
-        if self.cfg.pgp_mode != "off":
-            if self.pgp.public(actor.email) is None:
-                self.pgp.generate(actor.email)  # sender signing key
-            for e in emails:
-                try:
-                    packages[e] = self.pgp.seal(sid, actor.email, e, raw)
-                except PgpError:
-                    if self.cfg.pgp_mode == "required":
-                        self.svc.audit("secret.create", "denied", actor,
-                                       details={"reason": "recipient_key_missing"})
-                        raise Invalid("Every recipient needs an active sealing key before you can share "
-                                      "with them (Settings > Keys).") from None
-                    self.svc.audit("secret.pgp_fallback", "success", actor, ref=sid,
-                                   details={"target": mask_email(e)})
+        if type == "password":
+            self.inspection.exempt(actor, ref=sid, name=name)
+        else:
+            res = self.inspection.text(actor, raw, ref=sid, name=name, label=SECRET_TYPES[type])
+            if res.verdict != CLEAN:
+                raise Invalid(f"“{name}” was {MESSAGES[res.verdict]}.")
+        packages, missing = self.pgp.seal_for(sid, actor.email, emails, raw, mode=self.cfg.pgp_mode, use="secret")
+        if missing and self.cfg.pgp_mode == "required":
+            self.svc.audit("secret.create", "denied", actor, details={"reason": "recipient_key_missing"})
+            raise Invalid("Every recipient needs an active sealing key before you can share "
+                          "with them (Settings > Keys).")
+        if missing and self.cfg.pgp_mode == "prefer":
+            for e in missing:
+                self.svc.audit("secret.pgp_fallback", "success", actor, ref=sid, details={"target": mask_email(e)})
         wrapped = ct = None
         if len(packages) < len(emails):
             wrapped, ct = self.vault.encrypt_value(sid, raw)

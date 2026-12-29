@@ -39,4 +39,4 @@ stepup_seconds = 300
 pgp_mode = "prefer"
 session_idle_minutes = 15
 session_absolute_hours = 8
-max_file_bytes = 2147483648
+max_file_bytes = 1073741824   # 1 GB per file

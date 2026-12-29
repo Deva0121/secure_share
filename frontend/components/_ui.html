@@ -13,7 +13,7 @@
   "gear": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z",
   "bell": "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
   "lock": "M5 11h14v10H5zM8 11V7a4 4 0 1 1 8 0v4",
-  "key": "M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zM15.5 7.5l3 3L22 7l-3-3",
+  "key": "M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
   "eye": "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   "copy": "M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
   "out": "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
@@ -30,12 +30,32 @@
 {% macro brand(size=36) -%}
 <span class="brand">
   <svg class="brand-mark" width="{{ size }}" height="{{ size }}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-    <rect x="2" y="2" width="36" height="36" rx="10" class="brand-bg"/>
-    <path d="M20 9l9 3.4v6.4c0 6-3.9 10.4-9 12.2-5.1-1.8-9-6.2-9-12.2v-6.4z" class="brand-shield"/>
-    <path d="M16 19.5h8v6h-8zM17.8 19.5v-2a2.2 2.2 0 0 1 4.4 0v2" class="brand-lock"/>
+    <rect x="2" y="7" width="36" height="26" rx="2" class="brand-paper"/>
+    <path d="M3 8l17 14L37 8" class="brand-flap"/>
+    <circle cx="20" cy="22" r="6" class="brand-seal"/>
   </svg>
   <span class="brand-text"><span class="brand-org">AmbariCloud</span><span class="brand-product">Secure Share</span></span>
 </span>
+{%- endmacro %}
+
+{# state: sealed | open. The tint pattern is what hides the value, so an opened envelope shows it inside the flap only. #}
+{% macro envelope(state="sealed") -%}
+<svg class="envelope" viewBox="0 0 480 330" aria-hidden="true" focusable="false">
+  <defs><pattern id="tint-{{ state }}" width="48" height="24" patternUnits="userSpaceOnUse"><image href="/ui/assets/tint.svg" width="48" height="24"/></pattern></defs>
+  {% if state == "open" %}
+  <path d="M4 120 240 6l236 114z" class="env-flap"/><path d="M4 120 240 6l236 114z" fill="url(#tint-open)"/>
+  <path d="M4 120h472v204H4z" class="env-front env-empty"/><path d="M4 324l176-116M476 324 300 208M4 120l236 128 236-128" class="env-front" fill-opacity="0"/>
+  {% else %}
+  <path d="M4 36h472v288H4z" class="env-front"/><path d="M4 36h472v288H4z" fill="url(#tint-sealed)"/>
+  <path d="M4 36h472L240 206z" class="env-flap"/>
+  <circle cx="240" cy="200" r="38" class="env-seal"/><path d="M225 198h30v22h-30zM231 198v-8a9 9 0 0 1 18 0v8" class="env-lock"/>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# steps: list of (label, done, final) #}
+{% macro custody(steps) -%}
+<ol class="custody" aria-label="Progress">{% for label, done, final in steps %}<li class="{% if done %}done{% if final %} gone{% endif %}{% if not loop.last and steps[loop.index][1] %} linked{% endif %}{% endif %}">{{ label }}<span class="sr-only">{{ ", done" if done else ", not yet" }}</span></li>{% endfor %}</ol>
 {%- endmacro %}
 
 {% macro badge(text, tone="neutral") -%}<span class="badge b-{{ tone }}">{{ text }}</span>{%- endmacro %}

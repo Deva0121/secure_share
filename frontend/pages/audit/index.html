@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, badge, status_badge, csrf, empty, page_header with context %}
-{% block title %}Audit log{% endblock %}
+{% block title %}Event log{% endblock %}
 {% block content %}
-{{ page_header("Audit log", "Every sign-in, share, approval, view and admin change. Records never contain secret values.") }}
+{{ page_header("Event log", "Every sign-in, share, approval, view and admin change. Records never contain secret values.") }}
 {% if chain_ok %}
 <div class="alert alert-ok" role="status">{{ icon("shield", 18) }}<span><strong>Chain intact.</strong> Every record verifies against the HMAC-SHA256 chain.</span></div>
 {% else %}

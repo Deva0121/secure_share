@@ -99,12 +99,17 @@ class Vault:
             idx += 1
         return self.kek.wrap(dek, object_id), total, digest.hexdigest()
 
-    def decrypting_reader(self, object_id: str, wrapped_dek: bytes, path: Path) -> Iterator[bytes]:
-        dek = self.kek.unwrap(wrapped_dek, object_id)
+    def decrypting_reader(self, object_id: str, wrapped_dek: bytes | None, path: Path, *,
+                          dek: bytes | None = None) -> Iterator[bytes]:
+        """Pass dek for a sealed file (no vault copy of its key exists); otherwise wrapped_dek is used."""
+        if dek is None:
+            if wrapped_dek is None:
+                raise CryptoError("no key for this file")
+            dek = self.kek.unwrap(wrapped_dek, object_id)
         return _DecryptingReader(AESGCM(dek), object_id, Path(path))
 
-    def verify_file(self, object_id: str, wrapped_dek: bytes, path: Path) -> None:
-        for _ in self.decrypting_reader(object_id, wrapped_dek, path):
+    def verify_file(self, object_id: str, wrapped_dek: bytes | None, path: Path, *, dek: bytes | None = None) -> None:
+        for _ in self.decrypting_reader(object_id, wrapped_dek, path, dek=dek):
             pass
 
 

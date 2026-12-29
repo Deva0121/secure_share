@@ -13,7 +13,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 from ..auth.emails import canonical_email
 from ..auth.messages import safe
 from ..auth.oidc import OidcError, OidcProvider
-from ..auth.rbac import Role
+from ..auth.rbac import PORTAL_ROLES, Role
 from ..auth.tokens import TokenError, TokenRules, validate_id_token
 from ..crypto import constant_time_equal, new_token
 from .access_mgmt import AccessDenied, AccessDirectory
@@ -284,6 +284,14 @@ def dev_login():
         except ValueError:
             abort(400)
         idp_roles = (r,)
+    elif wa.cfg.access_source == "domain" and request.form.get("role"):
+        try:
+            chosen = Role(request.form["role"])
+        except ValueError:
+            abort(400)
+        if chosen not in PORTAL_ROLES:
+            abort(400)
+        wa.access.dev_role(email, chosen)
     try:
         roles = wa.resolve_roles(email, oid, idp_roles)
     except AccessDenied:

@@ -22,8 +22,8 @@ bind_host = "127.0.0.1"
 port = 8080
 data_dir = "../var/portal-dev"
 kek_provider = "local-dev"
-scanner = "dev-eicar"
-keystore = "memory"
+scanner = "defender"   # Microsoft Defender. "dev-eicar" only recognises a test file
+keystore = "os"   # Windows Credential Manager, so keys survive a restart ("memory" loses them)
 dev_login = true
 # domain  = every verified @example.com user assigned to the Okta app may sign in (as "user");
 #           admins/auditors and blocked users are managed on the Access page.
@@ -37,4 +37,4 @@ grant_minutes = 15
 stepup_seconds = 300
 pgp_mode = "prefer"
 pgp_key_days = 365
-max_file_bytes = 104857600   # 100 MiB in dev
+max_file_bytes = 1073741824   # 1 GB per file

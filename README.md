@@ -16,15 +16,16 @@ This is a web portal for sharing secrets and files inside AmbariCloud. Each secr
 | Access | Managed, default-deny access list (`app_access`) with bootstrap admins, oid binding, expiry, history; or roles from IdP claims |
 | Roles | `user`, `administrator`, `auditor`. Checked only in the service layer. Admins can't approve or decrypt other people's secrets. Auditors are read-only |
 | Secrets | AES-256-GCM, one DEK per secret wrapped by a KEK provider, AAD bound to the object id. Approval gate, Argon2id+pepper PIN with exponential backoff and hard lock, one-time views, 15/30/60 s timed reveal, audited copy |
-| Sealing | Optional per-recipient X25519 + HKDF-SHA256 + AES-256-GCM, signed with Ed25519 (`pgp_mode = off/prefer/required`) |
-| Files | Quarantine, then a Windows Defender scan (fails closed), then chunked AES-256-GCM at rest. Only named recipients can download. Integrity is checked before streaming. Expired or revoked files are deleted |
+| Sealing | Hybrid post-quantum, per recipient, for secrets and file keys: X25519 + ML-KEM-768 (FIPS 203), HKDF-SHA256, AES-256-GCM, signed with Ed25519 + ML-DSA-65 (FIPS 204). `pgp_mode = off/prefer/required`; `prefer` creates missing keys automatically |
+| Inspection | Every file type and every text secret is checked before it is shared. Files: Microsoft Defender (`MpCmdRun`). Text: Windows AMSI, in memory. Passwords are exempt and recorded as such. Malware, or anything the engine can't check, is never shared. Results are kept for auditors under **Audit > Scan results** and in the tamper-evident log |
+| Files | Up to 1 GB each. Quarantine, scan, then chunked AES-256-GCM at rest. Only named recipients can download. Integrity is checked before streaming. Expired or revoked files are deleted |
 | Audit | HMAC-SHA256 chain, detail allowlist, tamper banner, filters, CSV/XLSX/PDF export (formula-injection safe) |
 | HTTP | Strict CSP (no `unsafe-inline`), CSRF on every POST, Host allowlist, rate limits, `no-store`, no `Server` header, generic errors, 404 for both "not found" and "not yours" |
 
 ## Quick start (Windows PowerShell)
 
 ```powershell
-py -3.10 -m venv .venv
+py -3 -m venv .venv            # Python 3.10 or newer
 .\.venv\Scripts\python -m pip install -e .[dev]
 .\.venv\Scripts\python -m pytest
 
@@ -43,7 +44,9 @@ Sign-in uses **Okta** (`https://your-org.okta.com`) with your AD-synced users. W
 4. Copy the **Client ID** into `[auth] client_id`, and set `$env:SSD_OIDC_CLIENT_SECRET` to the **Client secret**.
 5. Make the app's authentication policy require MFA. The portal rejects tokens whose `amr` claim doesn't show MFA.
 
-For local testing without Okta, open **Developer sign-in** on the login page.
+For local testing without Okta, open **Developer sign-in** on the login page and pick a role: User, Administrator or Auditor.
+
+To check the antivirus, sign in as an administrator and open **Administration > Security > Test the antivirus**. On a computer without Microsoft Defender, set `scanner = "dev-eicar"` in `config/portal-dev.toml` (development only; it recognises nothing but a test file).
 
 ## Layout
 
@@ -52,7 +55,8 @@ backend/ssd/            shared core: crypto, keystore, logging redaction, auth (
 backend/ssd/portal/     config, db, webauth, http hardening, service layer, secrets, files, pgp, scanner, reports, app
 frontend/components/    base.html, auth_base.html, _ui.html macros
 frontend/pages/         auth, dashboard, secrets, files, audit, admin, settings
-frontend/styles|scripts CSS design system, CSP-safe JS (progressive enhancement)
+frontend/styles|scripts CSS design system , CSP-safe JS (progressive enhancement)
+frontend/assets/        self-hosted Schibsted Grotesk and Atkinson Hyperlegible Mono fonts (SIL Open Font License), envelope tint pattern
 config/                 portal-dev.toml, portal-production.example.toml
 tests/                  backend, authentication, authorization, api, security, frontend
 docs/                   threat model, security test map, deployment, limitations

@@ -7,7 +7,7 @@ import pytest
 
 from conftest import DOMAIN
 from ssd.portal.files import safe_join, sanitize_filename
-from ssd.portal.scanner import EICAR, UNKNOWN, DefenderScanner
+from ssd.portal.scanner import TEST_MARKER, UNKNOWN, DefenderScanner, Scan
 from ssd.portal.service import Invalid
 
 
@@ -33,7 +33,7 @@ def test_upload_scan_encrypt_and_recipient_download(login, portal):
 
 def test_infected_file_rejected(login, portal):
     alice = login("alice")
-    upload(alice, content=EICAR)
+    upload(alice, content=TEST_MARKER)
     assert portal.db.one("SELECT COUNT(*) n FROM files")["n"] == 0
     assert portal.audit.query(event="file.scan")[0]["outcome"] == "denied"
     assert list((Path(portal.cfg.data_dir) / "quarantine").iterdir()) == []
@@ -41,7 +41,7 @@ def test_infected_file_rejected(login, portal):
 
 def test_unknown_verdict_rejected(login, portal, monkeypatch):
     alice = login("alice")
-    monkeypatch.setattr(portal.files.scanner, "scan", lambda p: UNKNOWN)
+    monkeypatch.setattr(portal.files.scanner, "scan_file", lambda p: Scan(UNKNOWN))
     upload(alice)
     assert portal.db.one("SELECT COUNT(*) n FROM files")["n"] == 0
 
@@ -50,7 +50,7 @@ def test_defender_missing_binary_is_unknown(tmp_path):
     s = DefenderScanner(str(tmp_path / "nope.exe"))
     f = tmp_path / "x"
     f.write_bytes(b"x")
-    assert s.scan(f) == UNKNOWN and not s.available()
+    assert s.scan_file(f).verdict == UNKNOWN and not s.available()
 
 
 def test_non_recipient_and_owner_download_404(login, portal):

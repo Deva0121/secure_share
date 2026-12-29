@@ -2,42 +2,53 @@
 {% from "_ui.html" import icon, badge, status_badge, csrf, empty, page_header with context %}
 {% block title %}Files{% endblock %}
 {% block content %}
-{{ page_header("Files", "Every upload is quarantined and malware-scanned, then encrypted. Only the people you name can download it.") }}
-<form method="post" action="{{ url_for('pages.files_upload') }}" enctype="multipart/form-data" class="card form-card">
+{{ page_header("Share files") }}
+<div class="work card">
+<form method="post" action="{{ url_for('pages.files_upload') }}" enctype="multipart/form-data" class="form-card" id="upload" data-max-bytes="{{ max_bytes }}" data-max-files="{{ max_files }}" data-engine="{{ scanner.label }}">
   {{ csrf() }}
-  <h2>Share files</h2>
-  <label class="field dropzone"><span>{{ icon("file", 22) }} Choose up to {{ max_files }} files ({{ max_bytes|bytes }} each)</span><input type="file" name="files" multiple required></label>
+  <label class="drop" id="drop"><strong>Drop files here, or choose them</strong><span class="muted">Any file type, up to {{ max_bytes|bytes }} each and {{ max_files }} at a time</span><input type="file" name="files" id="files" multiple required></label>
+  <ul class="queue" id="queue" aria-live="polite" hidden></ul>
   <div class="form-grid">
-    <label class="field"><span>Recipients</span><input name="recipients" required placeholder="alex@example.com"></label>
+    <label class="field"><span>Who are they for?</span><input name="recipients" required placeholder="alex@example.com"></label>
     <label class="field"><span>Available for</span><select name="expires_hours">{% for h in expiry %}<option value="{{ h }}"{% if h == 24 %} selected{% endif %}>{% if h < 24 %}{{ h }} hour{{ "s" if h != 1 }}{% else %}{{ h // 24 }} day{{ "s" if h // 24 != 1 }}{% endif %}</option>{% endfor %}</select></label>
   </div>
-  <div class="row row-end"><button class="btn btn-primary" type="submit">{{ icon("shield", 18) }}<span>Scan, encrypt and share</span></button></div>
+  <div class="row"><button class="btn btn-primary" type="submit" id="send">Scan and share</button></div>
 </form>
-
-<div class="grid-2">
-<section class="card card-flush">
-  <div class="card-head card-pad"><h2>Shared with you</h2></div>
-  {% if received %}
-  <table class="table"><thead><tr><th scope="col">File</th><th scope="col">From</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
-  {% for f in received %}<tr>
-    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }}</span></td>
-    <td class="small">{{ f.owner_email }}</td>
-    <td class="small nowrap">{% if f.status == 'active' and f.expires_at > now %}{{ f.expires_at|rel }}{% else %}{{ status_badge(f.status if f.status != 'active' else 'expired') }}{% endif %}</td>
-    <td>{% if f.status == 'active' and f.expires_at > now %}<form method="post" action="{{ url_for('pages.file_download', fid=f.id) }}">{{ csrf() }}<button class="btn btn-secondary btn-sm" type="submit">{{ icon("download", 16) }}<span>Download</span></button></form>{% endif %}</td>
-  </tr>{% endfor %}</tbody></table>
-  {% else %}<div class="card-pad">{{ empty("No files shared with you") }}</div>{% endif %}
-</section>
-<section class="card card-flush">
-  <div class="card-head card-pad"><h2>You shared</h2></div>
-  {% if sent %}
-  <table class="table"><thead><tr><th scope="col">File</th><th scope="col">Recipients</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
-  {% for f in sent %}<tr>
-    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }} · expires {{ f.expires_at|rel }}</span></td>
-    <td class="small">{% for r in f.recipients %}{{ r.email }} <span class="muted">({{ r.downloads }}↓)</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-    <td>{{ status_badge(f.status if f.status != 'active' or f.expires_at > now else 'expired') }}</td>
-    <td>{% if f.status == 'active' %}<form method="post" action="{{ url_for('pages.file_revoke', fid=f.id) }}" data-confirm="Revoke and delete this file?">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Revoke</button></form>{% endif %}</td>
-  </tr>{% endfor %}</tbody></table>
-  {% else %}<div class="card-pad">{{ empty("You haven't shared any files") }}</div>{% endif %}
-</section>
+<aside class="slip" aria-labelledby="slip-title">
+  <h2 id="slip-title">Every file is inspected</h2>
+  <ul class="facts">
+    <li><strong>{{ scanner.label }}</strong>{% if scanner.available() %}Scans each file before anyone can download it.{% else %}<span class="caution">Not found on this server, so files can't be shared right now.</span>{% endif %}</li>
+    <li><strong>Malware is blocked</strong>The file is deleted, and nobody you named hears about it.</li>
+    <li><strong>Auditors see the result</strong>Clean or blocked, every scan is kept.</li>
+  </ul>
+</aside>
 </div>
+
+<section class="card">
+  <h2>Sent to you</h2>
+  {% if received %}
+  <table class="table"><thead><tr><th scope="col">File</th><th scope="col">From</th><th scope="col">Expires</th><th scope="col">Scan</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
+  {% for f in received %}{% set live = f.status == 'active' and f.expires_at > now %}<tr>
+    <td><span class="strong wrap">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }}{% if f.detected %}, {{ f.detected }}{% endif %}{% if f.sealed %}, post-quantum sealed{% endif %}</span>{% if live and runs_code(f.detected) %}<br><span class="small caution">This file can run code. Open it only if you expected it.</span>{% endif %}</td>
+    <td>{{ f.owner_email }}</td>
+    <td class="nowrap">{% if live %}{{ f.expires_at|rel }}{% else %}{{ status_badge(f.status if f.status != 'active' else 'expired') }}{% endif %}</td>
+    <td>{{ badge("Clean", "ok") }}</td>
+    <td>{% if live %}<form method="post" action="{{ url_for('pages.file_download', fid=f.id) }}">{{ csrf() }}<button class="btn btn-sm" type="submit">Download</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty("Nothing yet", "Files colleagues share with you show up here.") }}{% endif %}
+</section>
+<section class="card">
+  <h2>You shared</h2>
+  {% if sent %}
+  <table class="table"><thead><tr><th scope="col">File</th><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
+  {% for f in sent %}<tr>
+    <td><span class="strong wrap">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }}{% if f.detected %}, {{ f.detected }}{% endif %}{% if f.sealed %}, post-quantum sealed{% endif %}</span></td>
+    <td>{% for r in f.recipients %}{{ r.email }} <span class="muted small">({{ r.downloads }} download{{ "s" if r.downloads != 1 }})</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    <td class="nowrap">{{ f.expires_at|rel }}</td>
+    <td>{{ status_badge(f.status if f.status != 'active' or f.expires_at > now else 'expired') }}</td>
+    <td>{% if f.status == 'active' %}<form method="post" action="{{ url_for('pages.file_revoke', fid=f.id) }}" data-confirm="Revoke and delete this file?">{{ csrf() }}<button class="btn btn-danger btn-sm" type="submit">Revoke</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty("Nothing yet", "Files you share show up here, with who has downloaded them.") }}{% endif %}
+</section>
 {% endblock %}
+{% block scripts %}<script src="/ui/scripts/pages/upload.js"></script>{% endblock %}

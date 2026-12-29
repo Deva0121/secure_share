@@ -13,6 +13,9 @@
   var copyBtn = document.getElementById("copy-btn");
   var deadline = Date.now() + total * 1000;
   var done = false;
+  var maskBtn = document.getElementById("mask-btn");
+  var masked = false;   /* chosen by the person; looking away masks it as well */
+  var away = false;
   var copiedValue = null;
 
   if (meter && meter.animate) {
@@ -53,11 +56,21 @@
   }
   tick();
 
+  function paint() { box.classList.toggle("concealed", masked || away); }
+  if (maskBtn) {
+    maskBtn.hidden = false;
+    maskBtn.addEventListener("click", function () {
+      masked = !masked;
+      maskBtn.textContent = masked ? "Show" : "Hide";
+      maskBtn.setAttribute("aria-pressed", String(masked));
+      paint();
+    });
+  }
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { box.classList.add("concealed"); } else { box.classList.remove("concealed"); }
+    away = document.hidden; paint();
   });
-  window.addEventListener("blur", function () { box.classList.add("concealed"); });
-  window.addEventListener("focus", function () { box.classList.remove("concealed"); });
+  window.addEventListener("blur", function () { away = true; paint(); });
+  window.addEventListener("focus", function () { away = false; paint(); });
   window.addEventListener("pagehide", function () { if (valueEl) { valueEl.textContent = ""; } });
 
   if (copyBtn && navigator.clipboard && window.isSecureContext) {
