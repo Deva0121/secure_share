@@ -2,14 +2,14 @@
 {% from "_ui.html" import icon, role_badge, page_header with context %}
 {% block title %}Roles{% endblock %}
 {% block content %}
-{{ page_header("Roles and permissions", "Read-only. Permissions are enforced in the service layer on every request.") }}
+{{ page_header("Roles", "What each role can do. Administrators can't approve or open other people's secrets, and auditors can't open anything.") }}
+{% set names = {"create_secret": "Share secrets", "request_secret": "Request secrets sent to them", "approve_request": "Approve requests for their own secrets", "view_own": "See what they shared", "revoke_own": "Revoke what they shared", "share_files": "Share files", "receive_files": "Download files sent to them", "manage_keys": "Manage their own keys", "view_audit": "Read scan results and the event log", "export_audit": "Export audit records", "grant_access": "Give and change roles", "revoke_user_access": "Disable or remove people", "view_security": "Check server security", "manage_networks": "Request changes to the approved networks", "view_roles": "See this page"} %}
 <section class="card card-flush">
 <table class="table matrix">
   <thead><tr><th scope="col">Permission</th>{% for r in roles %}<th scope="col">{{ role_badge(r.value, role_labels[r.value]) }}</th>{% endfor %}</tr></thead>
-  <tbody>{% for p in perms %}<tr><th scope="row" class="mono small">{{ p.value }}</th>
-    {% for r in roles %}<td>{% if p in matrix[r] %}<span class="yes" aria-label="Allowed">{{ icon("ok", 16) }}</span>{% else %}<span class="no" aria-label="Not allowed">—</span>{% endif %}</td>{% endfor %}
+  <tbody>{% for p in perms %}<tr><th scope="row">{{ names.get(p.value, p.value|replace("_", " ")|capitalize) }}</th>
+    {% for r in roles %}<td>{% if p in matrix[r] %}<span class="yes" aria-label="Allowed">{{ icon("ok", 18) }}</span>{% else %}<span class="no" aria-label="Not allowed">—</span>{% endif %}</td>{% endfor %}
   </tr>{% endfor %}</tbody>
 </table>
 </section>
-<p class="hint">Administrators never bypass owner approval, and auditors can never decrypt secret values or files.</p>
 {% endblock %}

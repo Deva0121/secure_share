@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, status_badge, csrf with context %}
+{% block title %}{{ t.number }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><div class="title-row"><h1>{{ t.number }}</h1>{{ status_badge(t.status) }}</div><p class="muted">{{ t.action|capitalize }} {{ t.shown }} ({{ t.label }})</p></div>
+  {% if t.can_cancel %}<form method="post" action="{{ url_for('pages.ticket_cancel', tid=t.id) }}" data-confirm="Cancel {{ t.number }}? The list stays as it is.">{{ csrf() }}<button class="btn btn-danger" type="submit">Cancel ticket</button></form>{% endif %}
+</div>
+{% if t.effect %}<div class="alert">{{ icon("alert", 18) }}<span>{{ t.effect }}</span></div>{% endif %}
+<div class="work">
+<div>
+  <section class="card">
+    <h2>Approvals</h2>
+    <ul class="list">{% for team, d in t.steps %}
+      <li class="list-item"><div><span class="strong">{{ team }}</span><p class="small muted">{% if d %}{{ d.email }}, {{ d.decided_at|ts }}{% elif t.status == "pending" %}Waiting for a decision{% else %}No decision was made{% endif %}</p>{% if d and d.note %}<blockquote class="quote">{{ d.note }}</blockquote>{% endif %}</div>{% if d %}{{ badge("Approved", "ok") if d.approved else badge("Rejected", "error") }}{% elif t.status == "pending" %}{{ badge("Pending", "pending") }}{% endif %}</li>
+    {% endfor %}</ul>
+  </section>
+  {% if t.can_decide %}
+  <form method="post" action="{{ url_for('pages.ticket_decide', tid=t.id) }}" class="form-card card">
+    {{ csrf() }}<h2>Your decision</h2>
+    <p class="note">You're deciding as: {{ t.my_team }}</p>
+    <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="500" placeholder="Checked with the network owner"></textarea><small>Required if you reject.</small></label>
+    <div class="row"><button class="btn btn-primary" type="submit" name="decision" value="approve">Approve</button><button class="btn btn-danger" type="submit" name="decision" value="reject">Reject</button></div>
+  </form>
+  {% endif %}
+  <section class="card" id="activity">
+    <h2>Activity</h2>
+    <ol class="feed">{% for e in t.activity %}
+      <li><p><strong>{{ e.email or "Secure Share" }}</strong> {% if e.kind == "opened" %}opened the ticket{% elif e.kind == "comment" %}commented{% elif e.kind == "approved" %}approved it for: {{ e.team }}{% elif e.kind == "rejected" %}rejected it for: {{ e.team }}{% elif e.kind == "priority" %}changed the priority from {{ e.text }}{% elif e.kind == "assigned" %}{% if e.text %}assigned it to {{ e.text }}{% else %}removed the assignee{% endif %}{% elif e.kind == "cancelled" %}cancelled the ticket{% elif e.kind == "applied" %}{{ "added the address to" if t.action == "add" else "removed the address from" }} the list{% endif %}<br><span class="small muted">{{ e.ts|ts }}</span></p>{% if e.text and e.kind in ("comment", "approved", "rejected") %}<blockquote class="quote pre">{{ e.text }}</blockquote>{% endif %}</li>
+    {% endfor %}</ol>
+    {% if t.can_work %}
+    <form method="post" action="{{ url_for('pages.ticket_comment', tid=t.id) }}" class="form-card form-after">
+      {{ csrf() }}
+      <label class="field"><span>Add a comment</span><textarea name="text" rows="3" required maxlength="2000"></textarea><small>Auditors can read this. Don't include passwords or keys.</small></label>
+      <div class="row"><button class="btn" type="submit">Add comment</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+<aside class="slip" aria-labelledby="about">
+  <h2 id="about">Details</h2>
+  <dl class="dl">
+    <dt>Change</dt><dd>{{ t.action|capitalize }}</dd>
+    <dt>Address</dt><dd class="mono">{{ t.shown }}</dd>
+    <dt>Name</dt><dd>{{ t.label }}</dd>
+    <dt>Priority</dt><dd>{{ t.priority|capitalize }}</dd>
+    <dt>Assignee</dt><dd>{{ t.assignee or "Nobody" }}</dd>
+    <dt>Requested by</dt><dd>{{ t.requested_by }}</dd>
+    <dt>Requested</dt><dd>{{ t.requested_at|ts }}</dd>
+    {% if t.closed_at %}<dt>Closed</dt><dd>{{ t.closed_at|ts }}</dd>{% endif %}
+  </dl>
+  <h2 class="slip-next">Reason</h2>
+  <p class="wrap">{{ t.reason }}</p>
+  {% if t.people %}
+  <h2 class="slip-next">Update ticket</h2>
+  <form method="post" action="{{ url_for('pages.ticket_update', tid=t.id) }}" class="stack">
+    {{ csrf() }}
+    <label class="field"><span>Assignee</span><select name="assignee"><option value="">Nobody</option>{% for p in t.people|sort %}<option value="{{ p }}"{% if p == t.assignee %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Priority</span><select name="priority">{% for p in priorities %}<option value="{{ p }}"{% if p == t.priority %} selected{% endif %}>{{ p|capitalize }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">Save changes</button>
+  </form>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}

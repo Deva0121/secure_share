@@ -7,6 +7,12 @@ Users connect over HTTPS to a reverse proxy (IIS ARR, nginx or an Azure App Gate
 
 Turn on the hybrid post-quantum TLS 1.3 group `X25519MLKEM768` at the proxy (for example, nginx built with OpenSSL 3.5 or newer: `ssl_ecdh_curve X25519MLKEM768:X25519;`).
 
+**Allowed networks** (Administration > Networks) compare the visitor's IP address, so the portal must see the real one. Set `trusted_proxy_count` to the exact number of proxies in front of it, and make sure the outer proxy overwrites `X-Forwarded-For`. If it's 0 behind a proxy, everyone appears to come from the proxy; if it's too high, addresses can be forged. The page shows the address the portal sees, so check it there **before the first address is approved**: from then on every page, sign-in included, answers only to approved addresses.
+
+If a mistake locks everyone out, stop the portal on the server and run `python -m ssd.portal --allow-any-network`. It empties the list and records that in the event log. In development without HTTPS, a browser on the server itself is always let in.
+
+Changes need two approvers, set under Administration > People: a manager and someone on the firewall team. Neither can be the person who asked, and an administrator can't make themselves one. Administrators do choose the approvers, so auditors should watch for `network.approver_added` in the event log.
+
 ## Host
 1. Create a dedicated service account. Give only that account access to `data_dir` (`icacls <dir> /inheritance:r /grant:r svc-secureshare:(OI)(CI)F`).
 2. Keep `data_dir` on an encrypted volume (BitLocker). It holds ciphertext, the audit DB and the quarantine folder.

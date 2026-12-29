@@ -28,10 +28,26 @@ def new_token(nbytes: int = 32) -> str:
     return secrets.token_urlsafe(nbytes)
 
 
-def generate_pin(digits: int = 6) -> str:
-    if not 4 <= digits <= 12:
-        raise ValueError("PIN length must be 4..12")
-    return "".join(secrets.choice("0123456789") for _ in range(digits))
+# Look-alikes (I l O o 0 1) are left out, and so are symbols that chat and mail apps rewrite (* _ ~ ` - . @ : quotes < >).
+KEY_CLASSES = ("ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!#$%&+=?^")
+ACCESS_KEY_LENGTH = 40
+_KEY_CHARS = "".join(KEY_CLASSES)
+
+
+def generate_access_key() -> str:
+    """40 characters from the operating system's secure generator, about 240 bits. Drawn again until it has at least
+    two of every class and starts and ends with a letter or digit, so nothing is lost when it is copied."""
+    while True:
+        key = "".join(secrets.choice(_KEY_CHARS) for _ in range(ACCESS_KEY_LENGTH))
+        if key[0].isalnum() and key[-1].isalnum() and all(sum(c in cls for c in key) >= 2 for cls in KEY_CLASSES):
+            return key
+
+
+def access_key_fingerprint(key: str, pepper: bytes) -> str:
+    """Recognises a key that was issued before without storing the key."""
+    if not pepper or len(pepper) < 32:
+        raise CryptoError("pin pepper unavailable")
+    return hmac.new(pepper, b"access-key-fingerprint\0" + key.encode("utf-8"), "sha256").hexdigest()
 
 
 def hash_pin(pin: str, pepper: bytes) -> str:

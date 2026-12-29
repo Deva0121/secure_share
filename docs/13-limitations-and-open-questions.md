@@ -19,3 +19,4 @@
 - **Uploads are briefly unencrypted on the server's disk** (the web server's temporary folder and `quarantine/`) while they are received and scanned. Keep both on an encrypted volume.
 - **Files are scanned one at a time**, because Defender's command-line tool fails at random when several scans run together. Large uploads from many people at once will queue.
 - **Scan results are ordinary database rows.** The matching `file.scan` and `secret.scan` events in the audit log are the tamper-evident record.
+- **An allowed network identifies a place, not a person.** Everyone behind the same office or VPN address counts as being there. It adds to sign-in and MFA; it doesn't replace them.

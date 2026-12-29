@@ -1,17 +1,17 @@
-.reveal { max-width: 860px; }
-.reveal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-5); }
-.countdown { display: flex; align-items: baseline; gap: 6px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.countdown-num { font-size: 64px; font-weight: 750; line-height: .9; }
-.countdown.low { color: var(--wax); }
-.meter { height: 6px; background: var(--rule); margin: var(--s-4) 0 0; }
+.reveal { max-width: 760px; }
+.reveal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 16px; }
+.countdown { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; color: var(--quiet); font-size: 14px; white-space: nowrap; }
+.countdown-num { font-size: 28px; line-height: 36px; font-weight: 650; color: var(--text); min-width: 1.25em; text-align: right; }
+.countdown.low, .countdown.low .countdown-num { color: var(--red); }
+.meter { height: 3px; background: var(--line); border-radius: 2px 2px 0 0; overflow: hidden; margin: 0; }
 .meter-fill { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left center; }
-.secret-value { position: relative; overflow: hidden; margin: 0 0 var(--s-5); padding: var(--s-6) var(--s-5); min-height: 128px; border: 1.5px solid #7b8f87; border-top: 0; color: var(--ink-deep); font-size: 24px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-/* The one animated moment: the security tint lifts off the value, and drops back when you look away. */
-.secret-value::after { content: ""; position: absolute; inset: 0; background: var(--tint); transform: translateY(-101%); transition: transform .18s ease-in; animation: unseal .7s cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
+.secret-value { position: relative; overflow: hidden; margin: 0 0 24px; padding: 32px 24px; min-height: 104px; border: 1px solid #c3d0ca; border-top: 0; border-radius: 0 0 8px 8px; font-size: 21px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* The one animated moment: the pattern lifts off the value, and drops back when you hide it or look away. */
+.secret-value::after { content: ""; position: absolute; inset: 0; background: var(--tint); transform: translateY(-101%); transition: transform 160ms ease-in; animation: unseal 520ms cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
 .reveal.concealed .secret-value { user-select: none; }
 .reveal.concealed .secret-value::after { transform: none; animation: none; }
 @keyframes unseal { from { transform: none; } to { transform: translateY(-101%); } }
 .reveal.destroyed .secret-value, .reveal.destroyed .reveal-actions, .reveal.destroyed .meter { display: none; }
-.reveal-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-bottom: var(--s-4); }
+.reveal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .reveal-actions form { margin: 0; }
-@media (max-width: 600px) { .countdown-num { font-size: 44px; } .secret-value { font-size: 20px; padding: var(--s-5) var(--s-4); } }
+@media (max-width: 640px) { .secret-value { font-size: 18px; padding: 24px 16px; } .reveal-head { flex-direction: column; gap: 0; } .countdown-num { text-align: left; } }

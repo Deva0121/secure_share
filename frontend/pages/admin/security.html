@@ -4,15 +4,14 @@
 {% block content %}
 {{ page_header("Security", "Whether this server is set up safely.") }}
 <section class="card">
-  <h2>Antivirus engine</h2>
+  <h2>Antivirus</h2>
   <dl class="dl"><dt>Engine</dt><dd>{{ scanner.label }}{% if scanner.version() %} {{ scanner.version() }}{% endif %}</dd>{% for k, v in engine.items() %}<dt>{{ k }}</dt><dd>{% if v == "off" %}{{ badge("Off", "error") }}{% else %}{{ v|capitalize if v == "on" else v }}{% endif %}</dd>{% endfor %}</dl>
-  <form method="post" action="{{ url_for('pages.admin_test_scanner') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">Test the antivirus</button></form>
-  <p class="hint">Uses harmless industry test samples. Windows may show a security notification, which is expected.</p>
+  <form method="post" action="{{ url_for('pages.admin_test_scanner') }}">{{ csrf() }}<div class="row"><button class="btn" type="submit">Test the antivirus</button><span class="small muted">Uses harmless samples. Windows may show an alert.</span></div></form>
 </section>
 <section class="card card-flush">
 <table class="table">
   <thead><tr><th scope="col">Check</th><th scope="col">Current value</th><th scope="col">Result</th></tr></thead>
-  <tbody>{% for name, value, ok in checks %}<tr><td class="strong">{{ name }}</td><td class="mono small">{{ value }}</td><td>{{ badge("Pass", "ok") if ok else badge("Review", "warn") }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for name, value, ok in checks %}<tr><td class="strong">{{ name }}</td><td class="wrap">{% set v = value|string %}{{ v if v.startswith("http") else v[:1]|upper ~ v[1:] }}</td><td>{{ badge("Pass", "ok") if ok else badge("Review", "warn") }}</td></tr>{% endfor %}</tbody>
 </table>
 </section>
 <section class="card">

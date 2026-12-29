@@ -2,7 +2,7 @@
 {% from "_ui.html" import icon, badge, status_badge, empty, page_header with context %}
 {% block title %}Home{% endblock %}
 {% block content %}
-{% set waiting = counts.approvals if counts else 0 %}
+{% set waiting = (counts.approvals if counts else 0) + tickets_waiting %}
 {% if people is not none %}
   {% set title = scans.infected ~ (" item was" if scans.infected == 1 else " items were") ~ " blocked by the antivirus" if scans.infected else "Nothing has been blocked" %}
   {% set lead = "People, sharing and scanning at a glance." %}
@@ -18,32 +18,28 @@
   {% else %}<div class="start"><a class="btn btn-primary" href="{{ url_for('pages.scans') }}">Open scan results</a><a class="btn" href="{{ url_for('pages.audit') }}">Open event log</a></div>{% endif %}
 {% endcall %}
 
-{% if people is not none %}
-<ul class="tally">
-  <li><a href="{{ url_for('pages.admin_access') }}"><b>{{ people.user }}</b><span>User{{ "s" if people.user != 1 }}</span></a></li>
-  <li><a href="{{ url_for('pages.admin_access') }}"><b>{{ people.administrator }}</b><span>Administrator{{ "s" if people.administrator != 1 }}</span></a></li>
-  <li><a href="{{ url_for('pages.admin_access') }}"><b>{{ people.auditor }}</b><span>Auditor{{ "s" if people.auditor != 1 }}</span></a></li>
-</ul>
-{% endif %}
-
+{% if tickets_waiting %}<div class="alert alert-warn" role="status">{{ icon("alert", 18) }}<span>{{ "1 network ticket needs" if tickets_waiting == 1 else tickets_waiting ~ " network tickets need" }} your approval. <a href="{{ url_for('pages.tickets') }}">Open tickets</a></span></div>{% endif %}
 {% if scans is not none %}
 <ul class="tally">
   <li{% if scans.infected %} class="hot"{% endif %}><a href="{{ url_for('pages.scans', result='infected') }}"><b>{{ scans.infected }}</b><span>Blocked</span></a></li>
-  <li><a href="{{ url_for('pages.scans', result='unknown') }}"><b>{{ scans.unknown }}</b><span>Couldn't be inspected</span></a></li>
+  <li><a href="{{ url_for('pages.scans', result='unknown') }}"><b>{{ scans.unknown }}</b><span>Couldn't inspect</span></a></li>
   <li><a href="{{ url_for('pages.scans', result='clean') }}"><b>{{ scans.clean }}</b><span>Clean</span></a></li>
-  <li><a href="{{ url_for('pages.scans', result='exempt') }}"><b>{{ scans.exempt }}</b><span>Password{{ "s" if scans.exempt != 1 }}, not inspected</span></a></li>
+  <li><a href="{{ url_for('pages.scans', result='exempt') }}"><b>{{ scans.exempt }}</b><span>Passwords, not inspected</span></a></li>
 </ul>
 <div class="grid-2">
   <section class="card">
-    <h2>Antivirus</h2>
-    <p>{% if scanner.available() %}{{ badge(scanner.label ~ " is ready", "ok") }}{% else %}{{ badge(scanner.label ~ " was not found", "error") }}{% endif %}</p>
-    <p class="muted">{% if scanner.available() %}Files and text are inspected before anyone can open them.{% else %}Files and text can't be shared until it is available.{% endif %}</p>
+    <div class="card-head"><h2>Protection</h2>{% if actor.can(P.VIEW_SECURITY) %}<a href="{{ url_for('pages.admin_security') }}">Security</a>{% endif %}</div>
+    <ul class="list">
+      <li class="list-item"><div>Antivirus<p class="small muted">{{ scanner.label }}{% if not scanner.available() %}. Nothing can be shared until it's back{% endif %}</p></div>{{ badge("Ready", "ok") if scanner.available() else badge("Not found", "error") }}</li>
+      <li class="list-item"><div>Event log<p class="small muted">{{ "No record has been changed or removed" if chain_ok else "Records have been altered. Investigate now" }}</p></div>{{ badge("Intact", "ok") if chain_ok else badge("Broken", "error") }}</li>
+    </ul>
   </section>
+  {% if people is not none %}
   <section class="card">
-    <h2>Event log</h2>
-    <p>{% if chain_ok %}{{ badge("Chain intact", "ok") }}{% else %}{{ badge("Chain broken", "error") }}{% endif %}</p>
-    <p class="muted">{% if chain_ok %}No record has been changed, removed or reordered.{% else %}Records have been altered. Investigate immediately.{% endif %}</p>
+    <div class="card-head"><h2>People</h2><a href="{{ url_for('pages.admin_access') }}">Manage</a></div>
+    <ul class="list">{% for key in ("user", "administrator", "auditor") %}<li class="list-item"><span>{{ role_labels[key] }}s</span><span class="num strong">{{ people[key] }}</span></li>{% endfor %}</ul>
   </section>
+  {% endif %}
 </div>
 {% endif %}
 

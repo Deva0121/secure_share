@@ -5,7 +5,7 @@ This is a web portal for sharing secrets and files inside AmbariCloud. Each secr
 1. The owner shares a secret.
 2. Each recipient requests it and gives a justification.
 3. The owner approves the request.
-4. If the owner set them, the recipient enters a PIN and/or signs in again with MFA.
+4. If the owner set them, the recipient enters the access key and/or signs in again with MFA.
 5. The recipient sees the secret once, for a limited time.
 6. The view is used up inside the same database transaction.
 7. Every step is recorded in a tamper-evident audit log.
@@ -15,9 +15,10 @@ This is a web portal for sharing secrets and files inside AmbariCloud. Each secr
 | Sign-in | Okta (the default config), Google or Entra ID OIDC (Authorization Code + PKCE S256, RS256 only, full claim validation), server-side sessions, 15 min idle / 8 h absolute timeout, step-up re-auth (`prompt=login`, `max_age=0`) |
 | Access | Managed, default-deny access list (`app_access`) with bootstrap admins, oid binding, expiry, history; or roles from IdP claims |
 | Roles | `user`, `administrator`, `auditor`. Checked only in the service layer. Admins can't approve or decrypt other people's secrets. Auditors are read-only |
-| Secrets | AES-256-GCM, one DEK per secret wrapped by a KEK provider, AAD bound to the object id. Approval gate, Argon2id+pepper PIN with exponential backoff and hard lock, one-time views, 15/30/60 s timed reveal, audited copy |
+| Secrets | AES-256-GCM, one DEK per secret wrapped by a KEK provider, AAD bound to the object id. Approval gate, generated 40-character access key (never reused, stored only as an Argon2id+pepper hash) with exponential backoff and hard lock, one-time views, 15/30/60 s timed reveal, expiry up to 6 hours, audited copy |
 | Sealing | Hybrid post-quantum, per recipient, for secrets and file keys: X25519 + ML-KEM-768 (FIPS 203), HKDF-SHA256, AES-256-GCM, signed with Ed25519 + ML-DSA-65 (FIPS 204). `pgp_mode = off/prefer/required`; `prefer` creates missing keys automatically |
 | Inspection | Every file type and every text secret is checked before it is shared. Files: Microsoft Defender (`MpCmdRun`). Text: Windows AMSI, in memory. Passwords are exempt and recorded as such. Malware, or anything the engine can't check, is never shared. Results are kept for auditors under **Audit > Scan results** and in the tamper-evident log |
+| Networks | The whole portal can be limited to approved public or private IP addresses. Each addition or removal is a ticket (`NET-0001`) that needs a manager and the firewall team; nobody approves their own. Tickets have a priority, an assignee, comments and a full activity history; none of these gives anyone the right to approve. Checked before every request; blocked attempts are audited |
 | Files | Up to 1 GB each. Quarantine, scan, then chunked AES-256-GCM at rest. Only named recipients can download. Integrity is checked before streaming. Expired or revoked files are deleted |
 | Audit | HMAC-SHA256 chain, detail allowlist, tamper banner, filters, CSV/XLSX/PDF export (formula-injection safe) |
 | HTTP | Strict CSP (no `unsafe-inline`), CSRF on every POST, Host allowlist, rate limits, `no-store`, no `Server` header, generic errors, 404 for both "not found" and "not yours" |

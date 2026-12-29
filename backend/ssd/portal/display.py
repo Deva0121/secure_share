@@ -24,6 +24,12 @@ def fmt_ts(ts: float | None) -> str:
     return _dt.datetime.fromtimestamp(ts, _dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+def fmt_minutes(n: int) -> str:
+    """45 -> 45 minutes, 60 -> 1 hour, 360 -> 6 hours, 90 -> 90 minutes."""
+    n, unit = (n // 60, "hour") if n % 60 == 0 else (n, "minute")
+    return f"{n} {unit}{'' if n == 1 else 's'}"
+
+
 def fmt_bytes(n: int | None) -> str:
     n = n or 0
     for unit in ("B", "KB", "MB", "GB"):

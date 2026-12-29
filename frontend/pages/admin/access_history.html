@@ -8,12 +8,11 @@
 <table class="table">
   <thead><tr><th scope="col">When</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Role</th><th scope="col">By</th><th scope="col">Justification</th></tr></thead>
   <tbody>{% for r in rows %}<tr>
-    <td class="small nowrap">{{ r.ts|ts }}</td><td>{{ r.email }}</td><td>{{ badge(r.action|capitalize, "neutral") }}</td>
-    <td>{% if r.role %}{{ role_badge(r.role, role_labels.get(r.role)) }}{% endif %}</td><td class="small">{{ r.actor }}</td>
-    <td class="small">{{ r.justification or "—" }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</td>
+    <td class="nowrap">{{ r.ts|ts }}</td><td>{{ r.email }}</td><td>{{ {"auto_provision": "First sign-in", "bootstrap": "Initial setup", "dev_role": "Developer role change", "grant": "Role given", "update": "Role changed", "expired_to_user": "Role ended"}.get(r.action, r.action|replace("_", " ")|capitalize) }}</td>
+    <td>{% if r.role %}{{ role_badge(r.role, role_labels.get(r.role)) }}{% endif %}</td><td>{{ r.actor }}</td>
+    <td>{{ r.justification or "—" }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table>
 {% else %}<div class="card-pad">{{ empty("No history yet") }}</div>{% endif %}
 </section>
-<a class="btn btn-ghost" href="{{ url_for('pages.admin_access') }}">Back to access</a>
 {% endblock %}

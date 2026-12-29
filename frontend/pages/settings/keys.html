@@ -4,14 +4,13 @@
 {% block content %}
 {{ page_header("Your keys") }}
 <section class="card">
-  <h2>Sealing keys</h2>
-  <p class="muted">Secrets and files shared with you are sealed to your personal keys using hybrid post-quantum encryption: opening one without the keys means breaking both a classical and a post-quantum algorithm. Private keys stay in the server's keystore.</p>
+  <p class="muted">Everything shared with you is sealed to these keys with post-quantum encryption. The private half stays in the server's keystore.</p>
   <p>{% if pgp_mode == "off" %}Sealing is turned off on this portal.{% elif pgp_mode == "required" %}People can't share with you until you have keys.{% else %}Your keys are created the first time someone shares with you.{% endif %}</p>
   {% if key %}
   <dl class="dl"><dt>Algorithms</dt><dd>{{ suite }}</dd><dt>Fingerprint</dt><dd class="mono small wrap">{{ key.fingerprint }}</dd><dt>Expires</dt><dd>{{ key.expires_at|ts }}</dd></dl>
   {% else %}{{ empty("You don't have sealing keys yet") }}{% endif %}
   <form method="post" action="{{ url_for('pages.settings_keys_generate') }}"{% if key %} data-confirm="Rotate your keys? Secrets and files you have already sent or received with the old keys can no longer be opened."{% endif %}>
-    {{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon("key", 16) }}<span>{{ "Rotate keys" if key else "Generate keys" }}</span></button>
+    {{ csrf() }}<button class="btn" type="submit">{{ "Rotate keys" if key else "Create keys" }}</button>
   </form>
 </section>
 {% endblock %}

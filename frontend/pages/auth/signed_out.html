@@ -3,6 +3,6 @@
 {% block title %}Signed out{% endblock %}
 {% block content %}
 <h1 class="auth-title">You're signed out</h1>
-<p class="muted">Your session has ended on this device. Close the browser if you're on a shared computer.</p>
+<p>Your session has ended on this device. Close the browser if you're on a shared computer.</p>
 <a class="btn btn-primary btn-block" href="{{ url_for('auth.login') }}">Sign in again</a>
 {% endblock %}

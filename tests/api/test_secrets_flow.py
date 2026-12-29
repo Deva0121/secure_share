@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from html import unescape
 import threading
 import time
 
@@ -20,8 +21,8 @@ def create(b, **over):
     assert r.status_code == 200, r.get_data(as_text=True)[:500]
     html = r.get_data(as_text=True)
     sid = re.search(r'/secrets/([A-Za-z0-9_-]{43})"', html).group(1)
-    pin = re.search(r'pin-value mono">(\d+)<', html)
-    return sid, (pin.group(1) if pin else None), html
+    pin = re.search(r'id="access-key">([^<]+)<', html)
+    return sid, (unescape(pin.group(1)) if pin else None), html
 
 
 def test_full_happy_path(login, portal):
@@ -130,10 +131,10 @@ def test_multi_view_secret_until_grant_expires(login, portal):
 def test_pin_backoff_and_lockout(login, portal):
     alice, bob = login("alice"), login("bob")
     sid, pin, html = create(alice, require_approval="", generate_pin="1")
-    assert pin and len(pin) == 6
+    assert pin and len(pin) == 40
     bob.post(f"/secrets/{sid}/request", {})
     assert bob.post(f"/secrets/{sid}/retrieve").status_code == 302  # PIN first
-    wrong = "000000" if pin != "000000" else "111111"
+    wrong = pin[:-1]
     bob.post(f"/secrets/{sid}/unlock", {"pin": wrong})
     rq = portal.db.one("SELECT * FROM access_requests WHERE secret_id=?", (sid,))
     assert rq["pin_failures"] == 1 and rq["pin_locked_until"] > time.time()
@@ -154,9 +155,9 @@ def test_pin_backoff_and_lockout(login, portal):
 
 def test_correct_pin_unlocks(login, portal):
     alice, bob = login("alice"), login("bob")
-    sid, _, _ = create(alice, require_approval="", pin="482913")
+    sid, key, _ = create(alice, require_approval="", generate_pin="1")
     bob.post(f"/secrets/{sid}/request", {})
-    bob.post(f"/secrets/{sid}/unlock", {"pin": "482913"})
+    bob.post(f"/secrets/{sid}/unlock", {"pin": f" {key[:20]}\r\n{key[20:]} "})  # line breaks from an email don't matter
     assert VALUE in bob.post(f"/secrets/{sid}/retrieve").get_data(as_text=True)
 
 
@@ -229,7 +230,7 @@ def test_tampered_ciphertext_denied(login, portal):
 
 @pytest.mark.parametrize("over", [
     {"recipients": "x@evil.example"}, {"recipients": "alice@gmail.com"}, {"recipients": ""},
-    {"expires_minutes": "999"}, {"view_seconds": "7"}, {"type": "bogus"}, {"value": ""}, {"pin": "12ab"},
+    {"expires_minutes": "999"}, {"view_seconds": "7"}, {"type": "bogus"}, {"value": ""}, {"pin": "12ab"}, {"pin": "482913"},
     {"name": ""},
 ])
 def test_create_validation(login, portal, over):
@@ -245,3 +246,30 @@ def test_create_validation(login, portal, over):
 
 def test_required_sealing_denies_when_key_missing_and_works_with_key(make_app, login, monkeypatch):
     pass  # covered in test_pgp.py with an app configured for pgp_mode=required
+
+
+def test_an_issued_key_is_never_issued_again(login, portal, monkeypatch):
+    from ssd.portal import secrets as mod
+    alice = login("alice")
+    _, first, _ = create(alice, generate_pin="1")
+    fresh = mod.generate_access_key()
+    draws = iter([first, first, fresh])
+    monkeypatch.setattr(mod, "generate_access_key", lambda: next(draws))
+    assert create(alice, generate_pin="1")[1] == fresh
+    assert first not in str(portal.db.all("SELECT * FROM issued_keys"))
+
+
+def test_secrets_can_last_six_hours_and_no_longer(login, portal):
+    alice = login("alice")
+    page = alice.get("/secrets/new").get_data(as_text=True)
+    assert '<option value="360">6 hours</option>' in page and '<option value="60" selected>1 hour</option>' in page
+    sid, _, _ = create(alice, expires_minutes="360")
+    s = portal.db.one("SELECT created_at, expires_at FROM secrets WHERE id=?", (sid,))
+    assert s["expires_at"] - s["created_at"] == 6 * 3600
+    r = alice.post("/secrets/new", {"name": "n", "type": "password", "value": VALUE, "recipients": f"bob@{DOMAIN}",
+                                    "expires_minutes": "361", "view_seconds": "30"})
+    assert r.status_code == 400
+
+
+def test_an_access_key_is_asked_for_unless_unticked(login):
+    assert 'name="generate_pin" value="1" checked' in login("alice").get("/secrets/new").get_data(as_text=True)

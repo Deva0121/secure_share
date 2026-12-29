@@ -8,10 +8,10 @@
     <dt>Name</dt><dd>{{ actor.name }}</dd>
     <dt>Email</dt><dd>{{ actor.email }}</dd>
     <dt>Role</dt><dd>{{ role_badge(actor.primary_role.value, role_labels.get(actor.primary_role.value)) }}</dd>
-    <dt>Signed in</dt><dd>{{ actor.auth_time|ts }} {% if fresh %}{{ badge("Recent", "ok") }}{% endif %}</dd>
+    <dt>Signed in</dt><dd>{{ actor.auth_time|ts }}</dd>
     <dt>MFA</dt><dd>{{ badge("Verified", "ok") if actor.mfa else badge("Not asserted", "warn") }}</dd>
     <dt>Directory ID</dt><dd class="mono small">{{ actor.oid }}</dd>
   </dl>
-  <p class="hint">Your name and email come from Okta. Contact your Okta administrator to change them.</p>
+  <p class="small muted">Your name and email come from your company account.</p>
 </section>
 {% endblock %}

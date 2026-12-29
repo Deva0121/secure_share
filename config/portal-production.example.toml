@@ -31,7 +31,7 @@ dev_login = false
 # managed = only people explicitly granted on the Access page.  idp = roles from Okta groups.
 access_source = "domain"
 bootstrap_admins = ["admin@example.com"]
-expiry_options = [5, 15, 30, 60]
+expiry_options = [5, 15, 30, 60, 120, 240, 360]
 view_durations = [15, 30, 60]
 default_view_seconds = 30
 grant_minutes = 15

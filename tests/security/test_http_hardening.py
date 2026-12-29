@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from html import unescape
 import socket
 import threading
 import time
@@ -72,19 +73,22 @@ def test_no_secret_in_db_logs_audit_or_urls(login, portal, caplog, tmp_path):
     alice, bob = login("alice"), login("bob")
     secret = "PlaintextNeverStored-42"
     r = alice.post("/secrets/new", {"name": "n", "type": "password", "value": secret, "recipients": bob.email,
-                                    "expires_minutes": "60", "view_seconds": "30", "pin": "975310"})
-    sid = re.search(r'/secrets/([A-Za-z0-9_-]{43})"', r.get_data(as_text=True)).group(1)
+                                    "expires_minutes": "60", "view_seconds": "30", "generate_pin": "1"})
+    page = r.get_data(as_text=True)
+    sid = re.search(r'/secrets/([A-Za-z0-9_-]{43})"', page).group(1)
+    key = unescape(re.search(r'id="access-key">([^<]+)<', page).group(1))
+    assert len(key) == 40
     for name in ("portal.sqlite3", "audit.sqlite3"):
         for f in Path(portal.cfg.data_dir).glob(name + "*"):
             data = f.read_bytes()
             assert secret.encode() not in data, f
-            assert b"975310" not in data, f
-    assert secret not in caplog.text and "975310" not in caplog.text
+            assert key.encode() not in data, f
+    assert secret not in caplog.text and key not in caplog.text
     for e in portal.audit.query():
-        assert secret not in str(e) and "975310" not in str(e)
+        assert secret not in str(e) and key not in str(e)
     # flash cookie never carries the PIN or value
     for ck in alice.c._cookies.values():
-        assert secret not in ck.value and "975310" not in ck.value
+        assert secret not in ck.value and key not in ck.value
 
 
 def test_error_pages_do_not_leak_exceptions(app, login, monkeypatch, portal):

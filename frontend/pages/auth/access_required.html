@@ -4,6 +4,6 @@
 {% block content %}
 <h1 class="auth-title">Access required</h1>
 <div class="alert alert-warn" role="alert">{{ icon("lock", 18) }}<span>Your account ({{ email }}) does not have access to Secure Share. It may have been disabled by an administrator.</span></div>
-<p class="muted">Ask a Secure Share administrator to grant you access, then sign in again. Include a business justification and, if your team uses one, a ticket number.</p>
-<a class="btn btn-secondary btn-block" href="{{ url_for('auth.login') }}">Back to sign in</a>
+<p>Ask a Secure Share administrator to grant you access, then sign in again. Include a business justification and, if your team uses one, a ticket number.</p>
+<a class="btn btn-primary btn-block" href="{{ url_for('auth.login') }}">Back to sign in</a>
 {% endblock %}

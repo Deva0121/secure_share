@@ -45,12 +45,19 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         log.error("refusing to start: %s", exc)
         return 2
+    if "--allow-any-network" in (sys.argv[1:] if argv is None else argv):
+        n = app.extensions["ssp"].networks.clear_from_server()
+        print(f"{n} network(s) removed. Secure Share can be used from any address until new ones are approved.")
+        return 0
     from waitress import serve
     log.info("Secure Share portal starting (%s) on %s:%s", cfg.environment, cfg.bind_host, cfg.port)
     serve(app, host=cfg.bind_host, port=cfg.port, ident="", threads=8,
           max_request_body_size=cfg.max_file_bytes * cfg.max_files_per_share + 1024 * 1024,
           connection_limit=cfg.connection_limit, channel_timeout=cfg.channel_timeout,
-          trusted_proxy=None, clear_untrusted_proxy_headers=True)
+          trusted_proxy=None,
+          # Kept so ProxyFix can read the visitor's address, and so the network check can tell a proxy is in front.
+          # Without trusted_proxy_count nothing in them is ever believed.
+          clear_untrusted_proxy_headers=False)
     return 0
 
 

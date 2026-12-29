@@ -73,12 +73,35 @@ CREATE TABLE IF NOT EXISTS file_recipients (
   downloads INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(file_id, email)
 );
 CREATE INDEX IF NOT EXISTS file_recipients_email ON file_recipients(email);
+CREATE TABLE IF NOT EXISTS share_networks (
+  id INTEGER PRIMARY KEY, network TEXT NOT NULL UNIQUE, label TEXT NOT NULL, added_by TEXT NOT NULL,
+  added_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS network_approvers (
+  email TEXT PRIMARY KEY, team TEXT NOT NULL, added_by TEXT NOT NULL, added_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS network_tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, network TEXT NOT NULL, label TEXT NOT NULL,
+  reason TEXT NOT NULL, requested_by TEXT NOT NULL, requested_at REAL NOT NULL, status TEXT NOT NULL, closed_at REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS network_tickets_open ON network_tickets(network) WHERE status='pending';
+CREATE TABLE IF NOT EXISTS network_decisions (
+  ticket_id INTEGER NOT NULL REFERENCES network_tickets(id), team TEXT NOT NULL, email TEXT NOT NULL,
+  approved INTEGER NOT NULL, note TEXT NOT NULL, decided_at REAL NOT NULL, PRIMARY KEY(ticket_id, team)
+);
+CREATE TABLE IF NOT EXISTS network_ticket_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL REFERENCES network_tickets(id), ts REAL NOT NULL,
+  email TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS network_ticket_events_ticket ON network_ticket_events(ticket_id);
+CREATE TABLE IF NOT EXISTS portal_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS scan_results (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, name TEXT NOT NULL,
   detected TEXT NOT NULL, size INTEGER, sha256 TEXT, engine TEXT NOT NULL, engine_version TEXT NOT NULL,
   verdict TEXT NOT NULL, threat TEXT NOT NULL, duration_ms INTEGER, owner_email TEXT NOT NULL, audit_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS scan_results_verdict ON scan_results(verdict);
+CREATE TABLE IF NOT EXISTS issued_keys (fingerprint TEXT PRIMARY KEY, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY, email TEXT NOT NULL, ts REAL NOT NULL, kind TEXT NOT NULL,
   ref TEXT, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0
@@ -88,7 +111,9 @@ CREATE INDEX IF NOT EXISTS notifications_email ON notifications(email, read);
 
 
 # Columns added after the first release: (table, column, definition).
-MIGRATIONS = (("pgp_keys", "mlkem_pub", "BLOB"), ("pgp_keys", "mldsa_pub", "BLOB"),
+MIGRATIONS = (("share_networks", "ticket_id", "INTEGER"),
+              ("network_tickets", "priority", "TEXT NOT NULL DEFAULT 'medium'"), ("network_tickets", "assignee", "TEXT"),
+              ("pgp_keys", "mlkem_pub", "BLOB"), ("pgp_keys", "mldsa_pub", "BLOB"),
               ("files", "sealed", "INTEGER NOT NULL DEFAULT 0"), ("files", "detected", "TEXT NOT NULL DEFAULT ''"))
 
 

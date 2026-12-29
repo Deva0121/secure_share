@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import csv
 import io
+import re
+from html import unescape
 import time
 import zipfile
 
@@ -96,8 +98,9 @@ def test_grant_validation(login, portal):
 def test_exports_contain_no_secret_values(login, portal):
     alice, bob, admin = login("alice"), login("bob"), login("admin")
     secret = "VeryS3cretExportCheck"
-    alice.post("/secrets/new", {"name": "n", "type": "password", "value": secret, "recipients": bob.email,
-                                "expires_minutes": "60", "view_seconds": "30", "pin": "123456"})
+    r = alice.post("/secrets/new", {"name": "n", "type": "password", "value": secret, "recipients": bob.email,
+                                    "expires_minutes": "60", "view_seconds": "30", "generate_pin": "1"})
+    key = unescape(re.search(r'id="access-key">([^<]+)<', r.get_data(as_text=True)).group(1)).encode()
     stepup(admin)
     for fmt in ("csv", "xlsx", "pdf"):
         r = admin.post("/audit/export", {"format": fmt})
@@ -106,7 +109,7 @@ def test_exports_contain_no_secret_values(login, portal):
         if fmt == "xlsx":
             with zipfile.ZipFile(io.BytesIO(blob)) as z:
                 blob = b"".join(z.read(n) for n in z.namelist())
-        assert secret.encode() not in blob and b"123456" not in blob
+        assert secret.encode() not in blob and key not in blob
         if fmt == "csv":
             rows = list(csv.reader(io.StringIO(r.data.decode("utf-8-sig"))))
             assert rows[0][0] == "id" and any("secret.create" in row for row in rows)

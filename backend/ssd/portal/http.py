@@ -4,15 +4,27 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
+from dataclasses import replace
+from urllib.parse import urlparse
 
 from flask import Flask, abort, g, request
 
 from ..crypto import constant_time_equal, new_token
 
+
+def content_security_policy(idp_origin: str = "") -> str:
+    """Browsers apply form-action to redirects too, so signing in or confirming identity from a form needs the
+    configured identity provider's origin, and only that one."""
+    return CSP.replace("form-action 'self'", f"form-action 'self' {idp_origin}".rstrip())
+
+
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 SENSITIVE_PREFIXES = ("/auth/", "/secrets/")
 AUTH_LIMITED = ("/auth/", "/login")
+
+
+FORWARDED = ("X-Forwarded-For", "X-Real-IP", "Forwarded", "Via")  # any of these means a proxy passed it on
 
 
 class RateLimiter:
@@ -43,6 +55,8 @@ def install(app: Flask, portal) -> None:
     limiter = RateLimiter()
     allowed_hosts = cfg.allowed_hosts()
     state = {"tick": 0.0}
+    idp = urlparse(cfg.auth.effective_issuer)
+    csp = content_security_policy(f"https://{idp.netloc}" if idp.scheme == "https" and idp.netloc else "")
 
     @app.before_request
     def _guard():
@@ -57,14 +71,15 @@ def install(app: Flask, portal) -> None:
         if not ok:
             g.retry_after = retry
             abort(429)
-        if request.path.startswith("/ui/"):
+        if request.path.startswith("/ui/") or request.path == "/healthz":
             return None
+        portal.networks.enforce(ip, forwarded=any(h in request.headers for h in FORWARDED))
         if time.time() - state["tick"] > 30:
             state["tick"] = time.time()
             portal.secrets.expire_tick()
             portal.files.expire_tick()
         info = wa.load(request.cookies.get(wa.cookie))
-        g.actor = info.actor if info else None
+        g.actor = replace(info.actor, ip=request.remote_addr or "") if info else None
         g.csrf = info.csrf if info else None
         if g.csrf is None:
             pre = request.cookies.get(wa.pre_cookie)
@@ -84,7 +99,7 @@ def install(app: Flask, portal) -> None:
         if getattr(g, "set_pre", None):
             resp.set_cookie(wa.pre_cookie, g.set_pre, httponly=True, secure=cfg.https, samesite="Strict", path="/")
         h = resp.headers
-        h["Content-Security-Policy"] = CSP
+        h["Content-Security-Policy"] = csp
         h["X-Content-Type-Options"] = "nosniff"
         h["Referrer-Policy"] = "no-referrer"
         h["X-Frame-Options"] = "DENY"
@@ -93,8 +108,15 @@ def install(app: Flask, portal) -> None:
         h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), clipboard-read=()"
         if cfg.https:
             h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if request.path.startswith("/ui/") and resp.status_code == 200:
-            h["Cache-Control"] = "public, max-age=3600"
+        if request.path.startswith("/ui/") and resp.status_code in (200, 304):
+            if getattr(g, "keep_asset", False):
+                h["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif request.path.startswith("/ui/assets/"):
+                # Fonts and icons named inside base.css. Checking them on every page would use up the request limit.
+                # When one changes, raise its ?r= number in base.css.
+                h["Cache-Control"] = "public, max-age=3600"
+            else:
+                h["Cache-Control"] = "no-cache"
         else:
             h["Cache-Control"] = "no-store"
             h["Pragma"] = "no-cache"

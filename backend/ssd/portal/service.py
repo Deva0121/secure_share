@@ -77,6 +77,7 @@ class Actor:
     mfa: bool
     session_hash: str
     dev: bool = False
+    ip: str = ""  # where this request came from
 
     @property
     def perms(self) -> frozenset[Permission]:
