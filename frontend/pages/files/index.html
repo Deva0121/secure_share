@@ -20,7 +20,7 @@
   {% if received %}
   <table class="table"><thead><tr><th scope="col">File</th><th scope="col">From</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
   {% for f in received %}<tr>
-    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }}</span></td>
+    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }}{% if f.sealed %} · Post-quantum sealed{% endif %}</span></td>
     <td class="small">{{ f.owner_email }}</td>
     <td class="small nowrap">{% if f.status == 'active' and f.expires_at > now %}{{ f.expires_at|rel }}{% else %}{{ status_badge(f.status if f.status != 'active' else 'expired') }}{% endif %}</td>
     <td>{% if f.status == 'active' and f.expires_at > now %}<form method="post" action="{{ url_for('pages.file_download', fid=f.id) }}">{{ csrf() }}<button class="btn btn-secondary btn-sm" type="submit">{{ icon("download", 16) }}<span>Download</span></button></form>{% endif %}</td>
@@ -32,7 +32,7 @@
   {% if sent %}
   <table class="table"><thead><tr><th scope="col">File</th><th scope="col">Recipients</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
   {% for f in sent %}<tr>
-    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }} · expires {{ f.expires_at|rel }}</span></td>
+    <td><span class="strong">{{ f.filename }}</span><br><span class="small muted">{{ f.size|bytes }} · expires {{ f.expires_at|rel }}{% if f.sealed %} · Post-quantum sealed{% endif %}</span></td>
     <td class="small">{% for r in f.recipients %}{{ r.email }} <span class="muted">({{ r.downloads }}↓)</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
     <td>{{ status_badge(f.status if f.status != 'active' or f.expires_at > now else 'expired') }}</td>
     <td>{% if f.status == 'active' %}<form method="post" action="{{ url_for('pages.file_revoke', fid=f.id) }}" data-confirm="Revoke and delete this file?">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Revoke</button></form>{% endif %}</td>

@@ -14,6 +14,8 @@ from typing import BinaryIO, Iterator
 from ..auth.rbac import Permission
 from ..crypto import CryptoError, new_token
 from .crypto_store import Vault
+from .display import mask_email
+from .pgp import PgpError, PgpService
 from .scanner import CLEAN, Scanner
 from .service import Actor, Conflict, Gone, Invalid, NotFound, PortalService
 
@@ -49,9 +51,9 @@ class Download:
 
 
 class FilesService:
-    def __init__(self, svc: PortalService, vault: Vault, scanner: Scanner) -> None:
+    def __init__(self, svc: PortalService, vault: Vault, scanner: Scanner, pgp: PgpService) -> None:
         self.svc, self.db, self.cfg = svc, svc.db, svc.cfg
-        self.vault, self.scanner = vault, scanner
+        self.vault, self.scanner, self.pgp = vault, scanner, pgp
         self.quarantine = Path(self.cfg.data_dir) / "quarantine"
         self.storage = Path(self.cfg.data_dir) / "storage"
         for d in (self.quarantine, self.storage):
@@ -72,6 +74,10 @@ class FilesService:
             raise Invalid("Choose at least one file.")
         if len(files) > self.cfg.max_files_per_share:
             raise Invalid(f"No more than {self.cfg.max_files_per_share} files at a time.")
+        if self.cfg.pgp_mode == "required" and any(self.pgp.public(e) is None for e in emails):
+            self.svc.audit("file.upload", "denied", actor, details={"reason": "recipient_key_missing"})
+            raise Invalid("Every recipient needs an active sealing key before you can share "
+                          "with them (Settings > Keys).")
         ids: list[str] = []
         for raw_name, stream in files:
             ids.append(self._one(actor, sanitize_filename(raw_name), stream, emails, expires_hours))
@@ -108,17 +114,34 @@ class FilesService:
             dest = safe_join(self.storage, storage_name)
             with open(q, "rb") as src, open(dest, "xb") as dst:
                 wrapped, total, digest = self.vault.encrypt_file(fid, src, dst)
+            try:
+                packages, missing = self.pgp.seal_for(fid, actor.email, emails, self.vault.kek.unwrap(wrapped, fid),
+                                                      mode=self.cfg.pgp_mode, use="file")
+                if missing and self.cfg.pgp_mode == "required":
+                    raise Invalid("A recipient's sealing key is no longer available. Try again.")
+            except Exception:
+                dest.unlink(missing_ok=True)
+                raise
+            if missing and self.cfg.pgp_mode == "prefer":
+                for e in missing:
+                    self.svc.audit("file.pgp_fallback", "success", actor, ref=fid, details={"target": mask_email(e)})
+            if not missing:
+                wrapped = None  # only the sealed copies of the file key remain
             now = time.time()
             with self.db.tx() as con:
                 con.execute("INSERT INTO files(id, owner_oid, owner_email, filename, size, sha256, wrapped_dek,"
-                            " storage_name, created_at, expires_at, status, scan_verdict) VALUES"
-                            " (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            " storage_name, created_at, expires_at, status, scan_verdict, sealed) VALUES"
+                            " (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (fid, actor.oid, actor.email, filename, total, digest, wrapped, storage_name, now,
-                             now + hours * 3600, "active", verdict))
+                             now + hours * 3600, "active", verdict, int(bool(packages))))
                 for e in emails:
                     con.execute("INSERT INTO file_recipients(file_id, email) VALUES (?,?)", (fid, e))
+                    if e in packages:
+                        con.execute("INSERT INTO file_packages(file_id, email, package) VALUES (?,?,?)",
+                                    (fid, e, packages[e]))
             self.svc.audit("file.upload", "success", actor, ref=fid, details={
-                "size": total, "recipient_count": len(emails), "verdict": verdict, "filename_ext": ext})
+                "size": total, "recipient_count": len(emails), "verdict": verdict, "filename_ext": ext,
+                "sealed": bool(packages)})
             return fid
         finally:
             try:
@@ -135,16 +158,20 @@ class FilesService:
         if f["status"] != "active" or f["expires_at"] < time.time() or not f["storage_name"]:
             raise Gone()
         path = safe_join(self.storage, f["storage_name"])
+        pkg = self.db.one("SELECT package FROM file_packages WHERE file_id=? AND email=?", (fid, actor.email))
         try:
-            self.vault.verify_file(fid, f["wrapped_dek"], path)  # full integrity pass before streaming
-        except (CryptoError, OSError):
+            dek = (self.pgp.open(fid, f["owner_email"], actor.email, pkg["package"], use="file")
+                   if pkg else None)
+            self.vault.verify_file(fid, f["wrapped_dek"], path, dek=dek)  # full integrity pass before streaming
+        except (CryptoError, PgpError, OSError):
             self.svc.audit("file.download", "denied", actor, ref=fid, details={"reason": "integrity"})
             raise Gone() from None
         self.db.run("UPDATE file_recipients SET downloads=downloads+1 WHERE file_id=? AND email=?",
                     (fid, actor.email))
         self.svc.notify(f["owner_email"], "file.downloaded", fid, f"{actor.name} downloaded {f['filename']}.")
         self.svc.audit("file.download", "success", actor, ref=fid, details={"size": f["size"]})
-        return Download(f["filename"], f["size"], iter(self.vault.decrypting_reader(fid, f["wrapped_dek"], path)))
+        return Download(f["filename"], f["size"],
+                        iter(self.vault.decrypting_reader(fid, f["wrapped_dek"], path, dek=dek)))
 
     def revoke(self, actor: Actor, fid: str) -> None:
         self.svc.require(actor, Permission.REVOKE_OWN)
@@ -158,7 +185,7 @@ class FilesService:
 
     def list_sent(self, actor: Actor) -> list[dict]:
         self.svc.require(actor, Permission.SHARE_FILES)
-        rows = self.db.all("SELECT id, filename, size, created_at, expires_at, status FROM files WHERE owner_oid=?"
+        rows = self.db.all("SELECT id, filename, size, created_at, expires_at, status, sealed FROM files WHERE owner_oid=?"
                            " ORDER BY created_at DESC", (actor.oid,))
         for r in rows:
             r["recipients"] = self.db.all("SELECT email, downloads FROM file_recipients WHERE file_id=?", (r["id"],))
@@ -166,7 +193,7 @@ class FilesService:
 
     def list_received(self, actor: Actor) -> list[dict]:
         self.svc.require(actor, Permission.RECEIVE_FILES)
-        return self.db.all("SELECT f.id, f.filename, f.size, f.owner_email, f.created_at, f.expires_at, f.status,"
+        return self.db.all("SELECT f.id, f.filename, f.size, f.owner_email, f.created_at, f.expires_at, f.status, f.sealed,"
                            " r.downloads FROM files f JOIN file_recipients r ON r.file_id=f.id WHERE r.email=?"
                            " ORDER BY f.created_at DESC", (actor.email,))
 
@@ -184,3 +211,4 @@ class FilesService:
             except FileNotFoundError:
                 pass
         self.db.run("UPDATE files SET status=?, wrapped_dek=NULL, storage_name=NULL WHERE id=?", (status, f["id"]))
+        self.db.run("DELETE FROM file_packages WHERE file_id=?", (f["id"],))

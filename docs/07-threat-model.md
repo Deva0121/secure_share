@@ -49,7 +49,8 @@ flowchart LR
 | S3 | Mailbox re-use by a different directory object | Grant bound to the first oid seen | `test_oid_binding_blocks_mailbox_reuse` |
 | T1 | Tampering with stored ciphertext | AES-GCM with AAD = object id; DEK wrap bound to id; chunked file AAD includes index and a final flag | `test_tampered_ciphertext_denied`, `test_chunked_file_roundtrip_and_tamper`, `test_chunked_file_truncation_detected`, `test_tampered_file_refused` |
 | T2 | Audit log edited, deleted or reordered | HMAC-SHA256 chain over id + row; key in OS keystore | `test_edit_detected`, `test_delete_detected`, `test_reorder_detected`, `test_chain_banner_reports_tamper` |
-| T3 | Sealed package swapped or altered | Ed25519 signature over metadata + ciphertext; metadata bound to secret id/recipient | `test_tampered_package_rejected` |
+| T3 | Sealed package swapped or altered | Ed25519 and ML-DSA-65 signatures over metadata + ciphertext, both required; metadata bound to object id, use and recipient | `test_tampered_package_rejected`, `test_every_field_is_authenticated`, `test_package_is_bound_to_use_object_and_recipient` |
+| T4 | Database copied today, opened later with a quantum computer | Hybrid X25519 + ML-KEM-768 key agreement; AES-256 for data; fixed suite, no downgrade | `test_both_shared_secrets_are_needed`, `test_classical_only_package_rejected` |
 | R1 | User denies an action | Every success and denial audited with actor oid/upn | `test_full_happy_path`, `test_admin_grant_requires_stepup_and_is_audited` |
 | I1 | Secret leaks into DB/logs/audit/cookies | Only ciphertext stored; RedactingFilter on all handlers; detail allowlist; PIN shown via direct render, never flashed | `test_no_secret_in_db_logs_audit_or_urls`, `test_details_allowlist_drops_secrets`, `test_redaction_patterns` |
 | I2 | IDOR on secrets/files | Owner/recipient check in the service; uniform 404 | `test_idor_non_recipient_gets_404`, `test_non_recipient_and_owner_download_404` |

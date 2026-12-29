@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS access_requests (
 CREATE INDEX IF NOT EXISTS requests_secret ON access_requests(secret_id);
 CREATE TABLE IF NOT EXISTS pgp_keys (
   email TEXT PRIMARY KEY, x25519_pub BLOB NOT NULL, ed25519_pub BLOB NOT NULL,
+  mlkem_pub BLOB, mldsa_pub BLOB,
   fingerprint TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS secret_packages (
@@ -60,7 +61,12 @@ CREATE TABLE IF NOT EXISTS secret_packages (
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, owner_oid TEXT NOT NULL, owner_email TEXT NOT NULL, filename TEXT NOT NULL,
   size INTEGER NOT NULL, sha256 TEXT NOT NULL, wrapped_dek BLOB, storage_name TEXT,
-  created_at REAL NOT NULL, expires_at REAL NOT NULL, status TEXT NOT NULL, scan_verdict TEXT NOT NULL
+  created_at REAL NOT NULL, expires_at REAL NOT NULL, status TEXT NOT NULL, scan_verdict TEXT NOT NULL,
+  sealed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS file_packages (
+  file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, email TEXT NOT NULL,
+  package BLOB NOT NULL, PRIMARY KEY(file_id, email)
 );
 CREATE TABLE IF NOT EXISTS file_recipients (
   file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, email TEXT NOT NULL,
@@ -75,6 +81,11 @@ CREATE INDEX IF NOT EXISTS notifications_email ON notifications(email, read);
 """
 
 
+# Columns added after the first release: (table, column, definition).
+MIGRATIONS = (("pgp_keys", "mlkem_pub", "BLOB"), ("pgp_keys", "mldsa_pub", "BLOB"),
+              ("files", "sealed", "INTEGER NOT NULL DEFAULT 0"))
+
+
 class PortalDB:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
@@ -82,6 +93,9 @@ class PortalDB:
         with self.connect() as con:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(SCHEMA)
+            for table, column, ddl in MIGRATIONS:
+                if column not in {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:

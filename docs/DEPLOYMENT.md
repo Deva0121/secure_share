@@ -5,6 +5,8 @@
 ## Topology
 Users connect over HTTPS to a reverse proxy (IIS ARR, nginx or an Azure App Gateway). The proxy terminates TLS and forwards to Waitress on `127.0.0.1:8080`. Set `trusted_proxy_count = 1` so the portal trusts exactly one `X-Forwarded-*` hop. The proxy must overwrite, not append, `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
 
+Turn on the hybrid post-quantum TLS 1.3 group `X25519MLKEM768` at the proxy (for example, nginx built with OpenSSL 3.5 or newer: `ssl_ecdh_curve X25519MLKEM768:X25519;`).
+
 ## Host
 1. Create a dedicated service account. Give only that account access to `data_dir` (`icacls <dir> /inheritance:r /grant:r svc-secureshare:(OI)(CI)F`).
 2. Keep `data_dir` on an encrypted volume (BitLocker). It holds ciphertext, the audit DB and the quarantine folder.

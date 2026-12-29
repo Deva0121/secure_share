@@ -11,3 +11,6 @@
 - **Device and network policy engines aren't enforced.** English only.
 - **The browser can't always clear the clipboard.** Reveal pages clear it after 30 s only when the browser allows it, and only if the clipboard still holds our value.
 - **Builds aren't byte-for-byte reproducible.**
+- **Post-quantum protection covers sealing, not every connection.** Secrets and file keys are sealed with ML-KEM-768 and ML-DSA-65 alongside the classical algorithms. HTTPS is handled by the reverse proxy: enable the `X25519MLKEM768` TLS 1.3 group there, or recorded traffic is only classically protected. Sign-in tokens are still RS256, which the identity provider controls.
+- **Rotating keys makes earlier packages unreadable**, both sent and received, because only the current key pair is kept.
+- **The sealing design is built from standard algorithms but hasn't had an independent review.**

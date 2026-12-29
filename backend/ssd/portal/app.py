@@ -28,7 +28,7 @@ from .crypto_store import Vault, get_kek_provider
 from .db import PortalDB
 from .display import fmt_bytes, fmt_ts, mask_email, relative
 from .files import FilesService
-from .pgp import KEYRING_SERVICE, PgpService
+from .pgp import KEYRING_SERVICE, SUITE_LABEL, PgpService, pq_available
 from .scanner import Scanner, get_scanner
 from .secrets import SECRET_TYPES, SecretsService
 from .service import (AuthRequired, Conflict, Forbidden, Gone, Invalid, Locked, NotFound, PortalService,
@@ -59,6 +59,8 @@ def build_portal(cfg: PortalConfig, *, provider: OidcProvider | None = None, key
                  scanner: Scanner | None = None) -> Portal:
     if not cfg.is_dev and not os.environ.get("SSD_OIDC_CLIENT_SECRET"):
         raise ConfigError("SSD_OIDC_CLIENT_SECRET is required outside development")
+    if cfg.pgp_mode != "off" and not pq_available():
+        raise ConfigError("this build of the cryptography package has no ML-KEM/ML-DSA; reinstall the pinned version")
     kek = get_kek_provider(cfg)  # fails closed for unimplemented providers
     data_dir = Path(cfg.data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -82,7 +84,7 @@ def build_portal(cfg: PortalConfig, *, provider: OidcProvider | None = None, key
         provider = OidcProvider(cfg.auth.effective_issuer, cfg.auth.client_id, list(cfg.auth.scopes))
     return Portal(cfg=cfg, db=db, audit=audit, svc=svc, access=access, vault=vault, pgp=pgp,
                   secrets=SecretsService(svc, vault, pgp, ks.get_or_create("pin-pepper")),
-                  files=FilesService(svc, vault, scanner), scanner=scanner,
+                  files=FilesService(svc, vault, scanner, pgp), scanner=scanner,
                   webauth=WebAuth(cfg, db, svc, access, provider), keystore=ks)
 
 
@@ -559,6 +561,7 @@ def admin_security():
         ("Access source", p.cfg.access_source, True),
         ("MFA required at IdP", "yes" if p.cfg.auth.require_mfa else "no", p.cfg.auth.require_mfa),
         ("Recipient sealing", p.cfg.pgp_mode, p.cfg.pgp_mode != "off"),
+        ("Post-quantum sealing", SUITE_LABEL if p.cfg.pgp_mode != "off" else "off", p.cfg.pgp_mode != "off"),
     ]
     return render_template("admin/security.html", checks=checks, report=report)
 
@@ -575,7 +578,8 @@ def settings_keys():
     a = _actor()
     p = _p()
     p.svc.require(a, Permission.MANAGE_KEYS)
-    return render_template("settings/keys.html", key=p.pgp.public(a.email), pgp_mode=p.cfg.pgp_mode)
+    return render_template("settings/keys.html", key=p.pgp.public(a.email), pgp_mode=p.cfg.pgp_mode,
+                           suite=SUITE_LABEL)
 
 
 @pages.post("/settings/keys/generate")

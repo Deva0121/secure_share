@@ -23,7 +23,7 @@ port = 8080
 data_dir = "../var/portal-dev"
 kek_provider = "local-dev"
 scanner = "dev-eicar"
-keystore = "memory"
+keystore = "os"   # Windows Credential Manager, so keys survive a restart ("memory" loses them)
 dev_login = true
 # domain  = every verified @example.com user assigned to the Okta app may sign in (as "user");
 #           admins/auditors and blocked users are managed on the Access page.

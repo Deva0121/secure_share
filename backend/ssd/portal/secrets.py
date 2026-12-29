@@ -80,21 +80,14 @@ class SecretsService:
         pin_hash = hash_pin(pin, self._pepper) if pin else None
 
         sid = new_token()
-        packages: dict[str, bytes] = {}
-        if self.cfg.pgp_mode != "off":
-            if self.pgp.public(actor.email) is None:
-                self.pgp.generate(actor.email)  # sender signing key
-            for e in emails:
-                try:
-                    packages[e] = self.pgp.seal(sid, actor.email, e, raw)
-                except PgpError:
-                    if self.cfg.pgp_mode == "required":
-                        self.svc.audit("secret.create", "denied", actor,
-                                       details={"reason": "recipient_key_missing"})
-                        raise Invalid("Every recipient needs an active sealing key before you can share "
-                                      "with them (Settings > Keys).") from None
-                    self.svc.audit("secret.pgp_fallback", "success", actor, ref=sid,
-                                   details={"target": mask_email(e)})
+        packages, missing = self.pgp.seal_for(sid, actor.email, emails, raw, mode=self.cfg.pgp_mode, use="secret")
+        if missing and self.cfg.pgp_mode == "required":
+            self.svc.audit("secret.create", "denied", actor, details={"reason": "recipient_key_missing"})
+            raise Invalid("Every recipient needs an active sealing key before you can share "
+                          "with them (Settings > Keys).")
+        if missing and self.cfg.pgp_mode == "prefer":
+            for e in missing:
+                self.svc.audit("secret.pgp_fallback", "success", actor, ref=sid, details={"target": mask_email(e)})
         wrapped = ct = None
         if len(packages) < len(emails):
             wrapped, ct = self.vault.encrypt_value(sid, raw)

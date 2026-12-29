@@ -1,6 +1,6 @@
 # Create the venv, install, run tests, then start the dev portal on http://127.0.0.1:8080
 $ErrorActionPreference = "Stop"
-if (-not (Test-Path .venv)) { py -3.10 -m venv .venv }
+if (-not (Test-Path .venv)) { py -3 -m venv .venv }
 .\.venv\Scripts\python -m pip install -q -e .[dev]
 .\.venv\Scripts\python -m pytest
 if ($LASTEXITCODE -ne 0) { Write-Error "Tests failed; not starting the portal." }

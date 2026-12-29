@@ -16,7 +16,7 @@ This is a web portal for sharing secrets and files inside AmbariCloud. Each secr
 | Access | Managed, default-deny access list (`app_access`) with bootstrap admins, oid binding, expiry, history; or roles from IdP claims |
 | Roles | `user`, `administrator`, `auditor`. Checked only in the service layer. Admins can't approve or decrypt other people's secrets. Auditors are read-only |
 | Secrets | AES-256-GCM, one DEK per secret wrapped by a KEK provider, AAD bound to the object id. Approval gate, Argon2id+pepper PIN with exponential backoff and hard lock, one-time views, 15/30/60 s timed reveal, audited copy |
-| Sealing | Optional per-recipient X25519 + HKDF-SHA256 + AES-256-GCM, signed with Ed25519 (`pgp_mode = off/prefer/required`) |
+| Sealing | Hybrid post-quantum, per recipient, for secrets and file keys: X25519 + ML-KEM-768 (FIPS 203), HKDF-SHA256, AES-256-GCM, signed with Ed25519 + ML-DSA-65 (FIPS 204). `pgp_mode = off/prefer/required`; `prefer` creates missing keys automatically |
 | Files | Quarantine, then a Windows Defender scan (fails closed), then chunked AES-256-GCM at rest. Only named recipients can download. Integrity is checked before streaming. Expired or revoked files are deleted |
 | Audit | HMAC-SHA256 chain, detail allowlist, tamper banner, filters, CSV/XLSX/PDF export (formula-injection safe) |
 | HTTP | Strict CSP (no `unsafe-inline`), CSRF on every POST, Host allowlist, rate limits, `no-store`, no `Server` header, generic errors, 404 for both "not found" and "not yours" |
@@ -24,7 +24,7 @@ This is a web portal for sharing secrets and files inside AmbariCloud. Each secr
 ## Quick start (Windows PowerShell)
 
 ```powershell
-py -3.10 -m venv .venv
+py -3 -m venv .venv            # Python 3.10 or newer
 .\.venv\Scripts\python -m pip install -e .[dev]
 .\.venv\Scripts\python -m pytest
 
