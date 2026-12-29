@@ -28,13 +28,12 @@
     text("slip-who", who.length === 1 ? who[0] : who.length ? who.length + " people" : "The people you name");
     step("ask", f.require_approval.checked);
     step("open", !f.require_approval.checked);
-    step("pin", f.generate_pin.checked || f.pin.value !== "");
+    step("pin", f.generate_pin.checked);
     step("fresh", f.require_fresh_auth.checked);
     text("slip-times", f.one_time.checked ? "once" : "as often as they need");
     text("slip-seconds", f.view_seconds.value);
-    text("slip-minutes", f.expires_minutes.value);
+    text("slip-expiry", f.expires_minutes.selectedOptions[0].textContent);
     document.getElementById("slip-sooner").hidden = !f.one_time.checked;
-    f.pin.disabled = f.generate_pin.checked;
     note.textContent = f.type.value === "password"
       ? "Passwords are never inspected. Every other type is."
       : "The antivirus checks this before it's shared. It's inspected in memory and never written to disk unencrypted.";

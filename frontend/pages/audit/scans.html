@@ -3,12 +3,12 @@
 {% block title %}Scan results{% endblock %}
 {% block content %}
 {% set labels = {"infected": ("Blocked", "error"), "unknown": ("Couldn't inspect", "warn"), "clean": ("Clean", "ok"), "exempt": ("Not inspected", "neutral")} %}
-{% call page_header("Scan results", "Everything people tried to share, and what the antivirus found. Contents are never shown.") %}
+{% call page_header("Scan results", "Everything people tried to share, and what the antivirus found.") %}
 {% if can_export and rows %}<form method="post" action="{{ url_for('pages.scans_export') }}">{{ csrf() }}<input type="hidden" name="result" value="{{ verdict or '' }}"><button class="btn" type="submit">Download CSV</button></form>{% endif %}
 {% endcall %}
 <nav class="filterbar" aria-label="Filter by result">
-  <a href="{{ url_for('pages.scans') }}"{% if not verdict %} class="active" aria-current="true"{% endif %}>All {{ counts.values()|sum }}</a>
-  {% for k, (label, tone) in labels.items() %}<a href="{{ url_for('pages.scans', result=k) }}"{% if verdict == k %} class="active" aria-current="true"{% endif %}>{{ label }} {{ counts[k] }}</a>{% endfor %}
+  <a href="{{ url_for('pages.scans') }}"{% if not verdict %} class="active" aria-current="true"{% endif %}>All <span>{{ counts.values()|sum }}</span></a>
+  {% for k, (label, tone) in labels.items() %}<a href="{{ url_for('pages.scans', result=k) }}"{% if verdict == k %} class="active" aria-current="true"{% endif %}>{{ label }} <span>{{ counts[k] }}</span></a>{% endfor %}
 </nav>
 {% if rows %}
 <table class="table">
@@ -17,10 +17,10 @@
     <td class="nowrap">{{ r.ts|ts }}</td>
     <td><span class="strong wrap">{{ r.name }}</span><br><span class="small muted">{{ "File" if r.kind == "file" else "Secret" }}, {{ r.detected }}{% if r.size is not none %}, {{ r.size|bytes }}{% endif %}</span></td>
     <td class="wrap">{{ r.owner_email }}</td>
-    <td>{{ badge(labels[r.verdict][0], labels[r.verdict][1]) }}{% if r.threat %}<br><span class="small wrap">{{ r.threat }}</span>{% elif r.verdict == "exempt" %}<br><span class="small muted">Passwords are exempt</span>{% endif %}</td>
-    <td>{% if r.engine %}{{ r.engine }}<br><span class="small muted">{% if r.engine_version %}{{ r.engine_version }}, {% endif %}{% if r.duration_ms is not none %}{{ "%.1f"|format(r.duration_ms / 1000) }} s{% endif %}</span>{% endif %}</td>
+    <td>{{ badge(labels[r.verdict][0], labels[r.verdict][1]) }}{% if r.threat %}<br><span class="small wrap">{{ r.threat }}</span>{% endif %}</td>
+    <td>{% if r.engine %}{{ r.engine }}<br><span class="small muted">{% if r.engine_version %}{{ r.engine_version }}, {% endif %}{% if r.duration_ms is not none %}{% if r.duration_ms < 100 %}under 0.1 s{% else %}{{ "%.1f"|format(r.duration_ms / 1000) }} s{% endif %}{% endif %}</span>{% endif %}</td>
     <td>{% if r.sha256 %}<span class="mono small hash" title="{{ r.sha256 }}">{{ r.sha256 }}</span>{% endif %}</td>
-    <td>{% if r.audit_id %}<a href="{{ url_for('pages.audit_event', eid=r.audit_id) }}">#{{ r.audit_id }}</a>{% endif %}</td>
+    <td>{% if r.audit_id %}<a href="{{ url_for('pages.audit_event', eid=r.audit_id) }}">{{ r.audit_id }}</a>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table>
 {% else %}{{ empty("No results here", "Results appear as soon as someone shares a secret or a file.") }}{% endif %}

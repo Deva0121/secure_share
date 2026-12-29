@@ -137,11 +137,11 @@ def login():
                            domains=wa.cfg.auth.allowed_domains)
 
 
-def _start(purpose: str, next_url: str):
+def _start(purpose: str, next_url: str, hint: str | None = None):
     wa = _wa()
     if wa.provider is None:
         abort(404)
-    extra = {}
+    extra = {"login_hint": hint} if hint else {}
     if purpose == "stepup":
         extra = {"prompt": "login", "max_age": 0, "acr_values": wa.cfg.auth.acr_values or None,
                  "login_hint": g.actor.email}
@@ -167,6 +167,20 @@ def _start(purpose: str, next_url: str):
 @bp.get("/auth/start")
 def start():
     return _start("login", safe_next(request.args.get("next")))
+
+
+@bp.post("/auth/start")
+def start_with_email():
+    """Same sign-in, with the email passed on so the identity provider can pre-fill it. It proves nothing here."""
+    wa = _wa()
+    nxt = safe_next(request.form.get("next"))
+    email = (request.form.get("email") or "").strip().lower()
+    if len(email) > 254 or not EMAIL.match(email) or email.rsplit("@", 1)[1] not in wa.cfg.auth.allowed_domains:
+        return render_template("auth/login.html", next=nxt, dev_login=wa.cfg.dev_login_enabled(),
+                               message=f"Use your {wa.cfg.auth.allowed_domains[0]} email address.",
+                               idp_mode=wa.cfg.access_source == "idp", provider_name=wa.cfg.auth.provider_name,
+                               require_mfa=wa.cfg.auth.require_mfa, domains=wa.cfg.auth.allowed_domains), 400
+    return _start("login", nxt, email)
 
 
 @bp.get("/auth/stepup")

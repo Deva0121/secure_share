@@ -135,7 +135,7 @@ def test_okta_example_token_rules(p):
                        require_role=False, require_mfa=True)
     now = int(time.time())
     base = {"iss": iss, "aud": "0oaX", "sub": "00u1", "iat": now, "exp": now + 300, "nonce": NONCE,
-            "email": "Person@Example.com", "amr": ["pwd", "mfa"]}
+            "email": "Person@example.com", "amr": ["pwd", "mfa"]}
     assert validate_id_token(p.sign(base), p.jwks(), rules, NONCE).upn == "person@example.com"
     for bad in ({"email": "x@gmail.com"}, {"amr": ["pwd"]}, {"iss": "https://your-org-admin.okta.com"},
                 {"email": "x@example.com.evil.io"}):

@@ -5,7 +5,7 @@ import io
 
 import pytest
 
-from ssd.crypto import (CryptoError, SealedValue, aes_gcm_decrypt, aes_gcm_encrypt, constant_time_equal, generate_pin,
+from ssd.crypto import (KEY_CLASSES, CryptoError, SealedValue, aes_gcm_decrypt, aes_gcm_encrypt, constant_time_equal, generate_access_key,
                         hash_pin, new_key, new_token, verify_pin)
 from ssd.keystore import KeyStore, KeyStoreError, MemoryKeyring
 from ssd.portal.crypto_store import CHUNK, LocalDevKek, Vault
@@ -23,12 +23,11 @@ def test_tokens_are_256_bit_and_unique():
 
 
 def test_pin_hash_and_verify():
-    pin = generate_pin()
-    assert len(pin) == 6 and pin.isdigit()
+    pin = generate_access_key()
     h = hash_pin(pin, PEPPER)
     assert h.startswith("$argon2id$v=19$m=65536,t=3,p=4")
     assert verify_pin(h, pin, PEPPER)
-    assert not verify_pin(h, "000000" if pin != "000000" else "111111", PEPPER)
+    assert not verify_pin(h, pin[:-1], PEPPER)
     assert not verify_pin(h, pin, b"x" * 32), "different pepper must not verify"
     assert not verify_pin("garbage", pin, PEPPER)
 
@@ -128,3 +127,12 @@ def test_chunked_file_truncation_detected(vault, tmp_path):
     dst.write_bytes(raw[:13 + first_len])
     with pytest.raises(CryptoError):
         vault.verify_file("fid", wrapped, dst)
+
+
+def test_access_keys_are_long_mixed_and_safe_to_copy():
+    keys = [generate_access_key() for _ in range(2000)]
+    assert len(set(keys)) == len(keys)
+    for k in keys:
+        assert len(k) == 40 and k[0].isalnum() and k[-1].isalnum()
+        assert all(sum(c in cls for c in k) >= 2 for cls in KEY_CLASSES)
+        assert not set(k) & set("IlOo01*_~`-.@:'\"<>\\ ")

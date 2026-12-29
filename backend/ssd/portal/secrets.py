@@ -1,17 +1,17 @@
 """Approval-gated, one-time secret workflow.
 
 create -> notify -> recipient request (justification) -> owner approve/reject
--> optional PIN unlock / step-up -> retrieve (single SQL transaction consumes the authorization)
+-> optional access key / step-up -> retrieve (single SQL transaction consumes the authorization)
 """
 from __future__ import annotations
 
 import logging
-import re
 import time
 from dataclasses import dataclass
 
 from ..auth.rbac import Permission
-from ..crypto import CryptoError, generate_pin, hash_pin, new_token, verify_pin
+from ..crypto import (CryptoError, access_key_fingerprint, generate_access_key, hash_pin, new_token,
+                      verify_pin)
 from .crypto_store import Vault
 from .display import mask_email
 from .inspection import MESSAGES, InspectionService
@@ -26,7 +26,6 @@ SECRET_TYPES = {"password": "Password", "api_key": "API key", "text": "Text", "c
                 "certificate": "Certificate / key"}
 OPEN_REQUEST = ("pending", "approved")
 PASSWORD_MAX = 256
-PIN_RE = re.compile(r"^\d{4,12}$")
 
 
 @dataclass
@@ -44,7 +43,7 @@ class Revealed:
 @dataclass
 class Created:
     secret_id: str
-    generated_pin: str | None
+    access_key: str | None
 
 
 class SecretsService:
@@ -79,13 +78,8 @@ class SecretsService:
             raise Invalid("Choose an expiry from the list.")
         if view_seconds not in self.cfg.view_durations:
             raise Invalid("Choose a view duration from the list.")
-        generated = None
-        if generate:
-            pin = generated = generate_pin(6)
-        pin = (pin or "").strip()
-        if pin and not PIN_RE.match(pin):
-            raise Invalid("PINs are 4-12 digits.")
-        pin_hash = hash_pin(pin, self._pepper) if pin else None
+        if (pin or "").strip():  # a page left open from before keys were generated; never share it unprotected
+            raise Invalid("You can't choose your own PIN any more. Reload this page to use a generated access key.")
 
         sid = new_token()
         if type == "password":
@@ -102,6 +96,8 @@ class SecretsService:
         if missing and self.cfg.pgp_mode == "prefer":
             for e in missing:
                 self.svc.audit("secret.pgp_fallback", "success", actor, ref=sid, details={"target": mask_email(e)})
+        access_key = self._issue_key() if generate else None
+        pin_hash = hash_pin(access_key, self._pepper) if access_key else None
         wrapped = ct = None
         if len(packages) < len(emails):
             wrapped, ct = self.vault.encrypt_value(sid, raw)
@@ -126,7 +122,15 @@ class SecretsService:
             "recipient_count": len(emails), "expires_minutes": expires_minutes,
             "view_seconds": view_seconds, "one_time": one_time, "require_approval": require_approval,
             "sealed": bool(packages), "kind": type})
-        return Created(sid, generated)
+        return Created(sid, access_key)
+
+    def _issue_key(self) -> str:
+        """A new access key, checked against every key issued before so that none is ever used twice."""
+        while True:
+            key = generate_access_key()
+            if self.db.run("INSERT OR IGNORE INTO issued_keys(fingerprint, created_at) VALUES (?,?)",
+                           (access_key_fingerprint(key, self._pepper), time.time())):
+                return key
 
     def list_sent(self, actor: Actor) -> list[dict]:
         self.svc.require(actor, Permission.VIEW_OWN)
@@ -270,10 +274,10 @@ class SecretsService:
             if not s["pin_hash"]:
                 return
             if rq["status"] == "locked":
-                raise Locked("Too many incorrect PINs. Ask the owner to share again.", 0)
+                raise Locked("Too many incorrect access keys. Ask the owner to share again.", 0)
             if rq["pin_locked_until"] > now:
                 raise Locked("Wait before trying again.", int(rq["pin_locked_until"] - now) + 1)
-            ok = verify_pin(s["pin_hash"], (pin or "").strip(), self._pepper)
+            ok = verify_pin(s["pin_hash"], "".join((pin or "").split()), self._pepper)
             if ok:
                 con.execute("UPDATE access_requests SET unlocked=1, pin_failures=0, pin_locked_until=0"
                             " WHERE id=?", (rq["id"],))
@@ -290,9 +294,9 @@ class SecretsService:
                        details={"request_id": rq["id"], "attempts": fails, "retry_after": delay})
         if hard:
             self.svc.notify(s["owner_email"], "request.locked", sid,
-                            f"A recipient was locked out of “{s['name']}” after repeated wrong PINs.")
-            raise Locked("Too many incorrect PINs. Ask the owner to share again.", 0)
-        raise Locked("That PIN is not correct.", delay)
+                            f"A recipient was locked out of “{s['name']}” after repeated wrong access keys.")
+            raise Locked("Too many incorrect access keys. Ask the owner to share again.", 0)
+        raise Locked("That access key is not correct.", delay)
 
     def retrieve(self, actor: Actor, sid: str) -> Revealed:
         self.svc.require(actor, Permission.REQUEST_SECRET)
@@ -309,7 +313,7 @@ class SecretsService:
             if rq is None or rq["status"] != "approved" or (rq["grant_expires_at"] or 0) < now:
                 raise Forbidden("You need an approved request to view this secret.")
             if s["pin_hash"] and not rq["unlocked"]:
-                raise Forbidden("Enter the PIN first.")
+                raise Forbidden("Enter the access key first.")
             if s["require_fresh_auth"] and not self.svc.is_fresh(actor):
                 raise StepUpRequired()
             pkg = con.execute("SELECT package FROM secret_packages WHERE secret_id=? AND email=?",

@@ -2,9 +2,9 @@
 {% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<section class="card card-narrow message-card">
-  <h1>{{ title }}</h1>
-  <p class="muted">{{ message }}</p>
-  <div class="row"><a class="btn btn-primary" href="/">Go to dashboard</a></div>
+<section class="card-narrow">
+  <h1>{{ "Page not found" if status == 404 else title }}</h1>
+  <p class="muted">{{ "It may have been removed, or you may not have access to it." if status == 404 else message }}</p>
+  {% if not dead_end %}<a class="btn btn-primary" href="/">Go to home</a>{% endif %}
 </section>
 {% endblock %}

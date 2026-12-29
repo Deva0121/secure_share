@@ -22,14 +22,14 @@ def test_no_inline_script_or_style(path):
 
 USER_PAGES = ["/dashboard", "/secrets/new", "/secrets/sent", "/secrets/received", "/approvals", "/requests",
               "/files", "/settings", "/settings/keys", "/settings/notifications"]
-ADMIN_PAGES = ["/admin/access", "/admin/access/history", "/admin/security", "/admin/roles", "/audit"]
+ADMIN_PAGES = ["/admin/access", "/admin/access/history", "/admin/networks", "/tickets", "/admin/security", "/admin/roles", "/audit"]
 
 
 @pytest.mark.parametrize("url", USER_PAGES)
 def test_user_pages_render_for_user(login, url):
     r = login("bob").get(url)
     assert r.status_code == 200
-    assert "AmbariCloud" in r.get_data(as_text=True)
+    assert "Secure Share" in r.get_data(as_text=True)
 
 
 @pytest.mark.parametrize("url", ADMIN_PAGES)

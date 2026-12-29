@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
@@ -26,9 +27,10 @@ from .access_mgmt import ROLE_CHOICES, AccessDirectory
 from .config import ConfigError, PortalConfig
 from .crypto_store import Vault, get_kek_provider
 from .db import PortalDB
-from .display import fmt_bytes, fmt_ts, mask_email, relative
+from .display import fmt_bytes, fmt_minutes, fmt_ts, mask_email, relative
 from .files import FilesService
 from .inspection import VERDICTS, InspectionService, runs_code
+from .networks import PRIORITIES, TEAMS, VIEWS, NetworkBlocked, NetworkPolicy
 from .pgp import KEYRING_SERVICE, SUITE_LABEL, PgpService, pq_available
 from .scanner import Scanner, get_scanner
 from .secrets import SECRET_TYPES, SecretsService
@@ -37,6 +39,29 @@ from .service import (AuthRequired, Conflict, Forbidden, Gone, Invalid, Locked, 
 from .webauth import WebAuth, bp as auth_bp, safe_next
 
 log = logging.getLogger(__name__)
+
+
+class Assets:
+    """Addresses for styles, scripts and images that change whenever the file does, so a browser can keep a file
+    for good yet never pairs a new page with an old stylesheet."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._seen: dict[str, tuple[int, str]] = {}
+
+    def version(self, name: str) -> str:
+        path = self.root / name
+        changed = path.stat().st_mtime_ns
+        known = self._seen.get(name)
+        if known is None or known[0] != changed:
+            known = (changed, hashlib.sha256(path.read_bytes()).hexdigest()[:12])
+            self._seen[name] = known
+        return known[1]
+
+    def url(self, name: str) -> str:
+        return f"/ui/{name}?v={self.version(name)}"
+
+
 STATIC_KINDS = {"styles": {".css"}, "scripts": {".js"}, "assets": {".svg", ".png", ".ico", ".woff2"}}
 
 
@@ -53,6 +78,7 @@ class Portal:
     files: FilesService
     scanner: Scanner
     inspection: InspectionService
+    networks: NetworkPolicy
     webauth: WebAuth
     keystore: KeyStore
 
@@ -85,10 +111,11 @@ def build_portal(cfg: PortalConfig, *, provider: OidcProvider | None = None, key
     if provider is None:
         provider = OidcProvider(cfg.auth.effective_issuer, cfg.auth.client_id, list(cfg.auth.scopes))
     inspection = InspectionService(svc, scanner)
+    networks = NetworkPolicy(svc)
     return Portal(cfg=cfg, db=db, audit=audit, svc=svc, access=access, vault=vault, pgp=pgp,
                   secrets=SecretsService(svc, vault, pgp, ks.get_or_create("pin-pepper"), inspection),
                   files=FilesService(svc, vault, scanner, pgp, inspection), scanner=scanner,
-                  inspection=inspection,
+                  inspection=inspection, networks=networks,
                   webauth=WebAuth(cfg, db, svc, access, provider), keystore=ks)
 
 
@@ -115,12 +142,18 @@ def create_app(cfg: PortalConfig, **kw) -> Flask:
     _template_globals(app, portal)
     _error_handlers(app, portal)
 
+    assets = Assets(FRONTEND_ROOT)
+    app.jinja_env.globals["asset"] = assets.url
+
     @app.get("/ui/<kind>/<path:filename>")
     def static_ui(kind: str, filename: str):
         exts = STATIC_KINDS.get(kind)
         if exts is None or Path(filename).suffix.lower() not in exts:
             abort(404)
-        return send_from_directory(FRONTEND_ROOT / kind, filename, max_age=3600)
+        resp = send_from_directory(FRONTEND_ROOT / kind, filename, conditional=True)
+        # Only the exact current version may be kept. See _headers for the rest.
+        g.keep_asset = request.args.get("v") == assets.version(f"{kind}/{filename}")
+        return resp
 
     @app.get("/healthz")
     def healthz():
@@ -143,14 +176,18 @@ def _template_globals(app: Flask, portal: Portal) -> None:
                    ("Event log", "pages.audit", Permission.VIEW_AUDIT)]),
         ("Administration", [("People", "pages.admin_access", Permission.GRANT_ACCESS),
                             ("Access history", "pages.admin_access_history", Permission.GRANT_ACCESS),
+                            ("Networks", "pages.admin_networks", Permission.MANAGE_NETWORKS),
                             ("Roles", "pages.admin_roles", Permission.VIEW_ROLES),
                             ("Security", "pages.admin_security", Permission.VIEW_SECURITY)]),
+        ("Tickets", [("Tickets", "pages.tickets", portal.networks.can_view)]),
         ("Settings", [("Profile", "pages.settings", None), ("Keys", "pages.settings_keys", Permission.MANAGE_KEYS),
                       ("Notifications", "pages.settings_notifications", None)]),
     ]
     # Pages that aren't in the menu themselves, and the menu page they belong to.
     parents = {"pages.secret_create": "pages.secret_new", "pages.secret_detail": "pages.secrets_received",
-               "pages.secret_retrieve": "pages.secrets_received", "pages.audit_event": "pages.audit"}
+               "pages.secret_retrieve": "pages.secrets_received", "pages.audit_event": "pages.audit",
+               "pages.admin_network_add": "pages.admin_networks",
+               "pages.ticket": "pages.tickets"}
 
     @app.context_processor
     def _ctx():
@@ -159,7 +196,7 @@ def _template_globals(app: Flask, portal: Portal) -> None:
         sections, subnav, current_section = [], [], ""
         if actor:
             for section, items in nav:
-                its = [i for i in items if i[2] is None or actor.can(i[2])]
+                its = [i for i in items if i[2] is None or (i[2](actor) if callable(i[2]) else actor.can(i[2]))]
                 if not its:
                     continue
                 if section == "Administration" and not actor.can(Permission.GRANT_ACCESS):
@@ -171,11 +208,11 @@ def _template_globals(app: Flask, portal: Portal) -> None:
             "actor": actor, "sections": sections, "subnav": subnav, "current_section": current_section, "here": here,
             "csrf_token": g.get("csrf", ""), "now": time.time(),
             "unread": portal.svc.unread_count(actor) if actor else 0, "version": __version__,
-            "environment": portal.cfg.environment, "role_labels": {r.value: l for r, l in ROLE_LABELS.items()},
+            "environment": portal.cfg.environment, "org": portal.cfg.auth.allowed_domains[0], "role_labels": {r.value: l for r, l in ROLE_LABELS.items()},
             "P": Permission, "year": dt.date.today().year, "runs_code": runs_code,
         }
 
-    app.jinja_env.filters.update(mask_email=mask_email, ts=fmt_ts, bytes=fmt_bytes,
+    app.jinja_env.filters.update(mask_email=mask_email, ts=fmt_ts, bytes=fmt_bytes, duration=fmt_minutes,
                                  rel=lambda t: relative(t, time.time()))
 
 
@@ -193,6 +230,13 @@ def _error_handlers(app: Flask, portal: Portal) -> None:
         nxt = (request.full_path.rstrip("?") if request.method == "GET"
                else safe_next(request.path.rsplit("/", 1)[0] or "/dashboard"))
         return redirect(url_for("auth.stepup", next=nxt))
+
+    @app.errorhandler(NetworkBlocked)
+    def _network(e: NetworkBlocked):
+        if request.headers.get("Accept", "").startswith("application/json"):
+            return jsonify(error=e.public), e.status
+        return render_template("message.html", title="Not an approved network", message=e.public, status=e.status,
+                               dead_end=True), e.status
 
     @app.errorhandler(ServiceError)
     def _svc(e: ServiceError):
@@ -275,6 +319,7 @@ def dashboard():
         ctx["scans"] = p.inspection.counts(a)
         ctx["scanner"] = p.scanner
         ctx["chain_ok"], _ = p.audit.verify_chain()
+    ctx["tickets_waiting"] = p.networks.waiting(a)
     return render_template("dashboard/index.html", **ctx)
 
 
@@ -306,8 +351,8 @@ def secret_create():
     except (Invalid, Conflict) as e:
         keep = {k: v for k, v in f.items() if k not in ("value", "pin", "csrf_token")}
         return render_template("secrets/new.html", form=keep, error=e.public, **_secret_form_ctx()), 400
-    # Rendered directly (never via redirect/flash) so a generated PIN is shown once and never stored.
-    return render_template("secrets/created.html", secret_id=created.secret_id, pin=created.generated_pin)
+    # Rendered directly (never via redirect/flash) so the access key is shown once and never stored.
+    return render_template("secrets/created.html", secret_id=created.secret_id, access_key=created.access_key)
 
 
 @pages.get("/secrets/sent")
@@ -365,7 +410,7 @@ def secret_reject(sid: str):
 @pages.post("/secrets/<sid>/unlock")
 def secret_unlock(sid: str):
     a = _actor()
-    return _secret_action(sid, lambda: _p().secrets.unlock(a, sid, request.form.get("pin", "")), "PIN accepted.")
+    return _secret_action(sid, lambda: _p().secrets.unlock(a, sid, request.form.get("pin", "")), "Access key accepted.")
 
 
 @pages.post("/secrets/<sid>/revoke")
@@ -552,7 +597,8 @@ def admin_access():
     a = _actor()
     p = _p()
     return render_template("admin/access.html", rows=p.access.list(a), roles=ROLE_CHOICES, people=p.access.role_counts(a),
-                           access_source=p.cfg.access_source, domains=p.cfg.auth.allowed_domains, fresh=p.svc.is_fresh(a))
+                           access_source=p.cfg.access_source, domains=p.cfg.auth.allowed_domains, fresh=p.svc.is_fresh(a),
+                           approvers=p.networks.approvers(a), teams=TEAMS)
 
 
 @pages.post("/admin/security/test-scanner")
@@ -597,6 +643,119 @@ def admin_status():
 @pages.get("/admin/access/history")
 def admin_access_history():
     return render_template("admin/access_history.html", rows=_p().access.history(_actor()))
+
+
+@pages.post("/admin/access/approver")
+def admin_approver():
+    a, n, email = _actor(), _p().networks, request.form.get("email", "")
+    try:
+        if request.form.get("action") == "remove":
+            n.remove_approver(a, email)
+            flash(f"{email} no longer approves network tickets.", "ok")
+        else:
+            n.set_approver(a, email, request.form.get("team", ""))
+            flash("Approver saved.", "ok")
+    except (Invalid, Conflict) as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.admin_access") + "#approvers")
+
+
+def _networks_page(form=None, status: int = 200):
+    a = _actor()
+    n = _p().networks
+    return render_template("admin/networks.html", rows=n.list(a), ip=a.ip, missing=n.missing_teams(a),
+                           open_tickets=[t for t in n.tickets(a) if t["status"] == "pending"], form=form or {},
+                           priorities=PRIORITIES), status
+
+
+@pages.get("/admin/networks")
+def admin_networks():
+    return _networks_page()
+
+
+@pages.post("/admin/networks/add")
+def admin_network_add():
+    f = request.form
+    try:
+        number = _p().networks.request_add(_actor(), f.get("network", ""), f.get("label", ""), f.get("reason", ""),
+                                             f.get("priority", "medium"))
+    except (Invalid, Conflict) as e:
+        flash(e.public, "error")
+        return _networks_page(f, e.status)
+    flash(f"{number} was created. Nothing changes until a manager and the firewall team approve it.", "ok")
+    return redirect(url_for("pages.admin_networks"))
+
+
+@pages.post("/admin/networks/remove")
+def admin_network_remove():
+    try:
+        number = _p().networks.request_remove(_actor(), _int("id", -1), request.form.get("reason", ""))
+        flash(f"{number} was created. Nothing changes until a manager and the firewall team approve it.", "ok")
+    except (Invalid, Conflict) as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.admin_networks"))
+
+
+# ---- tickets ----------------------------------------------------------------------------------
+@pages.get("/tickets")
+def tickets():
+    n, a = _p().networks, _actor()
+    rows = n.tickets(a)
+    groups = {"open": [t for t in rows if t["status"] == "pending"], "closed": [t for t in rows if t["status"] != "pending"],
+              "mine": [t for t in rows if t["mine"] and t["status"] == "pending"], "all": rows}
+    views = {k: v for k, v in VIEWS.items() if k != "mine" or n.can_work(a)}
+    show = request.args.get("show") if request.args.get("show") in views else "open"
+    return render_template("tickets/index.html", rows=groups[show], show=show, views=views,
+                           counts={k: len(v) for k, v in groups.items()})
+
+
+@pages.get("/tickets/<int:tid>")
+def ticket(tid: int):
+    return render_template("tickets/detail.html", t=_p().networks.ticket(_actor(), tid), priorities=PRIORITIES)
+
+
+@pages.post("/tickets/<int:tid>/comment")
+def ticket_comment(tid: int):
+    try:
+        _p().networks.comment(_actor(), tid, request.form.get("text", ""))
+        flash("Comment added.", "ok")
+    except Invalid as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.ticket", tid=tid) + "#activity")
+
+
+@pages.post("/tickets/<int:tid>/update")
+def ticket_update(tid: int):
+    try:
+        changed = _p().networks.update_ticket(_actor(), tid, request.form.get("priority", ""), request.form.get("assignee", ""))
+        flash("Ticket updated." if changed else "Nothing was different, so nothing changed.", "ok")
+    except (Invalid, Conflict) as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.ticket", tid=tid))
+
+
+@pages.post("/tickets/<int:tid>/decide")
+def ticket_decide(tid: int):
+    decision = request.form.get("decision")
+    if decision not in ("approve", "reject"):
+        abort(400)
+    try:
+        o = _p().networks.decide(_actor(), tid, decision == "approve", request.form.get("note", ""))
+        flash({"pending": f"Your approval is saved. {o.number} needs one more.",
+               "approved": f"{o.number} is approved. {o.shown} was {'added' if o.action == 'add' else 'removed'}.",
+               "rejected": f"{o.number} was rejected. Nothing changed."}[o.status], "ok")
+    except (Invalid, Conflict, Forbidden) as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.ticket", tid=tid))
+
+
+@pages.post("/tickets/<int:tid>/cancel")
+def ticket_cancel(tid: int):
+    try:
+        flash(f"{_p().networks.cancel(_actor(), tid)} was cancelled.", "ok")
+    except Conflict as e:
+        flash(e.public, "error")
+    return redirect(url_for("pages.ticket", tid=tid))
 
 
 @pages.get("/admin/roles")

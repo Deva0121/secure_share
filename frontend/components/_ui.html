@@ -21,36 +21,18 @@
   "download": "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
   "x": "M18 6 6 18M6 6l12 12",
   "ok": "M20 6 9 17l-5-5",
+  "arrow": "M5 12h14M13 6l6 6-6 6",
 } -%}
 
 {% macro icon(name, size=18) -%}
-<svg class="icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="{{ _ICONS.get(name, _ICONS['shield']) }}"/></svg>
+<svg class="icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="{{ _ICONS.get(name, _ICONS['shield']) }}"/></svg>
 {%- endmacro %}
 
 {% macro brand(size=36) -%}
 <span class="brand">
-  <svg class="brand-mark" width="{{ size }}" height="{{ size }}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-    <rect x="2" y="7" width="36" height="26" rx="2" class="brand-paper"/>
-    <path d="M3 8l17 14L37 8" class="brand-flap"/>
-    <circle cx="20" cy="22" r="6" class="brand-seal"/>
-  </svg>
-  <span class="brand-text"><span class="brand-org">AmbariCloud</span><span class="brand-product">Secure Share</span></span>
+  <svg width="{{ size }}" height="{{ size }}" viewBox="6 6 20 20" aria-hidden="true" focusable="false"><path d="M24 7H11a4 4 0 0 0-4 4v2.5a4 4 0 0 0 4 4h2.5V11H24z" class="brand-a"/><path d="M8 25h13a4 4 0 0 0 4-4v-2.5a4 4 0 0 0-4-4h-2.5V21H8z" class="brand-b"/></svg>
+  Secure Share
 </span>
-{%- endmacro %}
-
-{# state: sealed | open. The tint pattern is what hides the value, so an opened envelope shows it inside the flap only. #}
-{% macro envelope(state="sealed") -%}
-<svg class="envelope" viewBox="0 0 480 330" aria-hidden="true" focusable="false">
-  <defs><pattern id="tint-{{ state }}" width="48" height="24" patternUnits="userSpaceOnUse"><image href="/ui/assets/tint.svg" width="48" height="24"/></pattern></defs>
-  {% if state == "open" %}
-  <path d="M4 120 240 6l236 114z" class="env-flap"/><path d="M4 120 240 6l236 114z" fill="url(#tint-open)"/>
-  <path d="M4 120h472v204H4z" class="env-front env-empty"/><path d="M4 324l176-116M476 324 300 208M4 120l236 128 236-128" class="env-front" fill-opacity="0"/>
-  {% else %}
-  <path d="M4 36h472v288H4z" class="env-front"/><path d="M4 36h472v288H4z" fill="url(#tint-sealed)"/>
-  <path d="M4 36h472L240 206z" class="env-flap"/>
-  <circle cx="240" cy="200" r="38" class="env-seal"/><path d="M225 198h30v22h-30zM231 198v-8a9 9 0 0 1 18 0v8" class="env-lock"/>
-  {% endif %}
-</svg>
 {%- endmacro %}
 
 {# steps: list of (label, done, final) #}
@@ -60,23 +42,21 @@
 
 {% macro badge(text, tone="neutral") -%}<span class="badge b-{{ tone }}">{{ text }}</span>{%- endmacro %}
 
-{% macro role_badge(key, label=None) -%}
-{%- set tones = {"administrator": "warn", "auditor": "secondary", "user": "neutral", "privileged_user": "pending"} -%}
-<span class="badge b-{{ tones.get(key, 'neutral') }}">{{ label or key|replace('_', ' ')|title }}</span>
-{%- endmacro %}
+{% macro role_badge(key, label=None) -%}{{ label or key|replace("_", " ")|capitalize }}{%- endmacro %}
 
 {% macro status_badge(status) -%}
 {%- set tones = {"active": "ok", "approved": "ok", "clean": "ok", "success": "ok", "viewed": "secondary",
                  "consumed": "secondary", "notified": "neutral", "pending": "pending", "requested": "pending",
                  "rejected": "error", "revoked": "error", "denied": "error", "failure": "error", "locked": "error",
                  "expired": "warn", "cancelled": "neutral", "disabled": "warn", "infected": "error"} -%}
-<span class="badge b-{{ tones.get(status, 'neutral') }}">{{ status|replace('_', ' ')|capitalize }}</span>
+{%- set words = {"consumed": "Viewed", "notified": "Not opened", "success": "Done", "denied": "Denied"} -%}
+<span class="badge b-{{ tones.get(status, 'neutral') }}">{{ words.get(status, status|replace('_', ' ')|capitalize) }}</span>
 {%- endmacro %}
 
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{%- endmacro %}
 
 {% macro empty(title, text="") -%}
-<div class="empty"><p class="empty-title">{{ title }}</p>{% if text %}<p class="muted">{{ text }}</p>{% endif %}</div>
+<div class="empty"><p class="empty-title">{{ title }}</p>{% if text %}<p>{{ text }}</p>{% endif %}</div>
 {%- endmacro %}
 
 {% macro page_header(title, subtitle="") -%}
@@ -84,5 +64,5 @@
 {%- endmacro %}
 
 {% macro copyright_line() -%}
-<span>&copy; {{ year }} AmbariCloud. Internal use only. Secure Share v{{ version }}</span>
+<span>For {{ org }} staff only. Secure Share {{ version }}</span>
 {%- endmacro %}

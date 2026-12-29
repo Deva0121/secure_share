@@ -25,6 +25,7 @@ class Permission(str, Enum):
     GRANT_ACCESS = "grant_access"
     REVOKE_USER_ACCESS = "revoke_user_access"
     VIEW_SECURITY = "view_security"
+    MANAGE_NETWORKS = "manage_networks"
     VIEW_ROLES = "view_roles"
 
 
@@ -42,6 +43,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.ADMIN: _USER | frozenset({
         Permission.VIEW_AUDIT, Permission.EXPORT_AUDIT, Permission.GRANT_ACCESS,
         Permission.REVOKE_USER_ACCESS, Permission.VIEW_SECURITY, Permission.VIEW_ROLES,
+        Permission.MANAGE_NETWORKS,
     }),
     # Auditors are strictly read-only and never decrypt anything.
     Role.AUDITOR: frozenset({Permission.VIEW_AUDIT, Permission.EXPORT_AUDIT, Permission.VIEW_ROLES}),

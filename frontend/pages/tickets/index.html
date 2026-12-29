@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status_badge, empty, page_header with context %}
+{% block title %}Tickets{% endblock %}
+{% block content %}
+{{ page_header("Tickets", "Requests to add or remove an IP address. Each needs a manager and the firewall team.") }}
+<nav class="filterbar" aria-label="Show tickets">{% for key, label in views.items() %}<a href="{{ url_for('pages.tickets', show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span>{{ counts[key] }}</span></a>{% endfor %}</nav>
+<section class="card">
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th scope="col">Ticket</th><th scope="col">Change</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Assignee</th><th scope="col">Requested</th></tr></thead>
+    <tbody>{% for t in rows %}<tr>
+      <td class="nowrap"><a class="strong" href="{{ url_for('pages.ticket', tid=t.id) }}">{{ t.number }}</a></td>
+      <td>{{ t.action|capitalize }} <span class="mono">{{ t.shown }}</span><br><span class="small muted wrap">{{ t.label }}</span></td>
+      <td>{{ status_badge(t.status) }}<br><span class="small muted">{% if t.can_decide %}Needs you{% elif t.waiting_for %}Needs {{ t.waiting_for|join(" and ")|lower }}{% endif %}</span></td>
+      <td>{{ t.priority|capitalize }}</td>
+      <td>{{ t.assignee or "Nobody" }}</td>
+      <td>{{ t.requested_at|ts }}<br><span class="small muted">By {{ t.requested_by }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ empty("No tickets here", "One is created each time an administrator asks to add or remove an address.") }}{% endif %}
+</section>
+{% endblock %}

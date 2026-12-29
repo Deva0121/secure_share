@@ -80,7 +80,7 @@ def _pdf_text(s: str) -> str:
     return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def to_pdf(rows: list[list[str]], title: str = "AmbariCloud Secure Share - Audit export") -> bytes:
+def to_pdf(rows: list[list[str]], title: str = "Secure Share - Audit export") -> bytes:
     lines = [title, ""] + [" | ".join(COLUMNS[:6])] + [" | ".join(r[:6])[:150] for r in rows]
     per_page = 60
     pages = [lines[i:i + per_page] for i in range(0, len(lines), per_page)] or [[title]]

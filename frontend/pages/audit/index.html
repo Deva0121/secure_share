@@ -2,37 +2,37 @@
 {% from "_ui.html" import icon, badge, status_badge, csrf, empty, page_header with context %}
 {% block title %}Event log{% endblock %}
 {% block content %}
-{{ page_header("Event log", "Every sign-in, share, approval, view and admin change. Records never contain secret values.") }}
-{% if chain_ok %}
-<div class="alert alert-ok" role="status">{{ icon("shield", 18) }}<span><strong>Chain intact.</strong> Every record verifies against the HMAC-SHA256 chain.</span></div>
-{% else %}
+{{ page_header("Event log", "Every sign-in, share, approval, view and change. Secret values are never recorded.") }}
+{% if not chain_ok %}
 <div class="alert alert-error" role="alert">{{ icon("alert", 18) }}<span><strong>Integrity failure at event {{ first_bad }}.</strong> Records from that point have been altered, removed or reordered.</span></div>
 {% endif %}
-<form method="get" class="card filters">
+<form method="get" class="filters">
   <label class="field"><span>From</span><input type="date" name="since" value="{{ args.get('since', '') }}"></label>
   <label class="field"><span>To</span><input type="date" name="until" value="{{ args.get('until', '') }}"></label>
   <label class="field"><span>Event</span><select name="event"><option value="">All events</option>{% for e in events %}<option{% if args.get('event') == e %} selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
   <label class="field"><span>Actor</span><input name="actor" value="{{ args.get('actor', '') }}" placeholder="email contains"></label>
-  <label class="field"><span>Outcome</span><select name="outcome"><option value="">Any</option>{% for o in ("success", "denied", "failure") %}<option{% if args.get('outcome') == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>
-  <div class="filters-actions"><button class="btn btn-secondary" type="submit">Filter</button><a class="btn btn-ghost" href="{{ url_for('pages.audit') }}">Reset</a></div>
+  <label class="field"><span>Outcome</span><select name="outcome"><option value="">Any</option>{% for o in ("success", "denied", "failure") %}<option value="{{ o }}"{% if args.get('outcome') == o %} selected{% endif %}>{{ {"success": "Done"}.get(o, o|capitalize) }}</option>{% endfor %}</select></label>
+  <div class="filters-actions"><button class="btn" type="submit">Filter</button><a class="btn btn-ghost" href="{{ url_for('pages.audit') }}">Reset</a></div>
 </form>
+<div class="table-tools">{{ badge("No record has been altered", "ok") if chain_ok else badge("Integrity failure", "error") }}
 {% if can_export %}
-<form method="post" action="{{ url_for('pages.audit_export') }}" class="row export-row">
+<form method="post" action="{{ url_for('pages.audit_export') }}" class="row">
   {{ csrf() }}{% for k in ("since", "until", "event", "actor", "outcome") %}<input type="hidden" name="{{ k }}" value="{{ args.get(k, '') }}">{% endfor %}
-  <span class="muted small">Export {{ rows|length }} shown record{{ "s" if rows|length != 1 }}:</span>
-  <button class="btn btn-ghost btn-sm" name="format" value="csv">CSV</button>
-  <button class="btn btn-ghost btn-sm" name="format" value="xlsx">Excel</button>
-  <button class="btn btn-ghost btn-sm" name="format" value="pdf">PDF</button>
+  <span class="muted">Export {{ rows|length }} record{{ "s" if rows|length != 1 }}</span>
+  <button class="btn btn-sm" name="format" value="csv">CSV</button>
+  <button class="btn btn-sm" name="format" value="xlsx">Excel</button>
+  <button class="btn btn-sm" name="format" value="pdf">PDF</button>
 </form>
 {% endif %}
+</div>
 <section class="card card-flush">
 {% if rows %}
 <table class="table table-dense">
   <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Actor</th><th scope="col">Reference</th></tr></thead>
   <tbody>{% for e in rows %}<tr>
     <td><a href="{{ url_for('pages.audit_event', eid=e.id) }}">{{ e.id }}</a></td>
-    <td class="small nowrap">{{ e.ts|ts }}</td><td class="mono small">{{ e.event }}</td><td>{{ status_badge(e.outcome) }}</td>
-    <td class="small">{{ e.actor_upn or "system" }}</td><td class="mono small">{{ (e.share_ref or "")[:10] }}{% if e.share_ref %}…{% endif %}</td>
+    <td class="nowrap">{{ e.ts|ts }}</td><td class="mono">{{ e.event }}</td><td>{{ status_badge(e.outcome) }}</td>
+    <td>{{ e.actor_upn or "system" }}</td><td class="mono small">{{ (e.share_ref or "")[:10] }}{% if e.share_ref %}…{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table>
 {% else %}<div class="card-pad">{{ empty("No events match these filters") }}</div>{% endif %}

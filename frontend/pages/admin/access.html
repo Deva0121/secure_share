@@ -2,17 +2,15 @@
 {% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
 {% block title %}People{% endblock %}
 {% block content %}
-{{ page_header("People", "Who can sign in, and what each person can do.") }}
-{% if access_source == "domain" %}<div class="alert alert-info" role="status">{{ icon("users", 18) }}<span>Any verified <strong>{{ domains|join(", ") }}</strong> user assigned to the app in Okta can sign in and is added here as a <strong>User</strong> on first sign-in. Use this page to make someone an Administrator or Auditor, or to disable or revoke them.</span></div>
-{% elif access_source == "idp" %}<div class="alert alert-info" role="status">{{ icon("alert", 18) }}<span>Roles currently come from identity provider claims (<code>access_source = "idp"</code>). Grants below are not used.</span></div>
-{% else %}<div class="alert alert-info" role="status">{{ icon("lock", 18) }}<span>Access is denied unless granted here.</span></div>{% endif %}
-{% if not fresh %}<p class="hint">{{ icon("shield", 16) }} Changes need a recent sign-in. You'll be asked to confirm your identity.</p>{% endif %}
+{% set who = "Anyone at " ~ domains|join(", ") ~ " who is assigned to the app can sign in, and is added here as a User. Give other roles or remove access below." if access_source == "domain" else "Roles come from your identity provider, so changes made here aren't used." if access_source == "idp" else "Only people added here can sign in." %}
+{{ page_header("People", who) }}
+{% if not fresh %}<div class="alert">{{ icon("shield", 18) }}<span>You'll be asked to confirm it's you before a change is saved.</span></div>{% endif %}
 <form method="post" action="{{ url_for('pages.admin_grant') }}" class="card form-card">
   {{ csrf() }}<h2>Add someone or change their role</h2>
   {% set role_about = {"user": "Shares and receives secrets and files.", "administrator": "Does what users do, and manages people. Can't open other people's secrets.", "auditor": "Reads scan results and the event log. Can't share or open anything."} %}
   <fieldset class="roles"><legend>Role</legend>{% for r in roles %}<label class="role-opt"><input type="radio" name="role" value="{{ r.value }}"{% if loop.first %} checked{% endif %}><strong>{{ role_labels[r.value] }}</strong>{{ role_about[r.value] }}</label>{% endfor %}</fieldset>
   <div class="form-grid">
-    <label class="field"><span>Email</span><input type="email" name="email" required placeholder="name@example.com"></label>
+    <label class="field"><span>Email</span><input type="email" name="email" required placeholder="name@{{ domains|first }}"></label>
     <label class="field"><span>Why do they need it?</span><input name="justification" required minlength="5" maxlength="500" placeholder="Joining the platform team"></label>
     <label class="field"><span>Ends after (days)</span><input type="number" name="expires_days" min="0" max="3650" placeholder="Never"></label>
     <label class="field"><span>Ticket (optional)</span><input name="ticket" maxlength="64" placeholder="REQ-1234"></label>
@@ -21,22 +19,45 @@
 </form>
 {% for role in roles %}{% set group = rows|selectattr("role", "equalto", role.value)|list %}
 <section class="card">
-  <h2>{{ role_labels[role.value] }}s <span class="muted">{{ people[role.value] }}</span></h2>
+  <h2>{{ role_labels[role.value] }}s</h2>
   {% if group %}
-  <table class="table">
+  <table class="table table-people">
   <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Since</th><th scope="col">Ends</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>{% for r in group %}<tr>
-    <td><span class="strong">{{ r.email }}</span>{% if r.justification %}<br><span class="small muted">{{ r.justification }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</span>{% endif %}</td>
+    <td><span class="strong">{{ r.email }}</span>{% if r.justification and ":" not in r.granted_by and r.granted_by != "bootstrap" %}<br><span class="small muted">{{ r.justification }}{% if r.ticket %} ({{ r.ticket }}){% endif %}</span>{% endif %}</td>
     <td>{{ status_badge(r.status) }}</td>
-    <td class="small">{{ r.granted_at|ts }}<br><span class="muted">by {{ r.granted_by }}</span></td>
-    <td class="small nowrap">{{ r.expires_at|ts if r.expires_at else "Never" }}</td>
-    <td>{% if r.email != actor.email %}<form method="post" action="{{ url_for('pages.admin_status') }}" class="row">{{ csrf() }}<input type="hidden" name="email" value="{{ r.email }}">
+    <td>{{ r.granted_at|ts }}<br><span class="small muted">{{ {"auto:domain": "First sign-in", "bootstrap": "Set up in configuration", "dev:sign-in": "Developer sign-in"}.get(r.granted_by, "By " ~ r.granted_by) }}</span></td>
+    <td class="nowrap">{{ r.expires_at|ts if r.expires_at else "Never" }}</td>
+    <td class="actions">{% if r.email != actor.email %}<form method="post" action="{{ url_for('pages.admin_status') }}" class="row">{{ csrf() }}<input type="hidden" name="email" value="{{ r.email }}">
       {% if r.status == 'active' %}<button class="btn btn-ghost btn-sm" name="action" value="disable">Disable</button><button class="btn btn-danger btn-sm" name="action" value="revoke" data-confirm-click="Revoke access for {{ r.email }}? Their sessions end immediately.">Revoke</button>
-      {% else %}<button class="btn btn-secondary btn-sm" name="action" value="enable">Enable</button>{% endif %}
-    </form>{% else %}<span class="small muted">You</span>{% endif %}</td>
+      {% else %}<button class="btn btn-sm" name="action" value="enable">Enable</button>{% endif %}
+    </form>{% else %}<span class="muted">You</span>{% endif %}</td>
   </tr>{% endfor %}</tbody>
   </table>
   {% else %}{{ empty("Nobody has this role", "Add someone with the form above.") }}{% endif %}
 </section>
 {% endfor %}
+<section class="card" id="approvers">
+  <h2>Network ticket approvers</h2>
+  <p class="muted">Adding or removing an allowed IP address needs one manager and one person from the firewall team. Nobody can approve their own ticket.</p>
+  {% if approvers %}
+  <table class="table">
+    <thead><tr><th scope="col">Person</th><th scope="col">Approves as</th><th scope="col">Since</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for r in approvers %}<tr>
+      <td><span class="strong wrap">{{ r.email }}</span>{% if not r.active %}<br><span class="small muted">Has no access now, so can't approve</span>{% endif %}</td>
+      <td>{{ teams[r.team] }}</td>
+      <td>{{ r.added_at|ts }}<br><span class="small muted">By {{ r.added_by }}</span></td>
+      <td class="actions"><form method="post" action="{{ url_for('pages.admin_approver') }}" data-confirm="Remove {{ r.email }} as an approver? They keep their role, but can't approve network tickets.">{{ csrf() }}<input type="hidden" name="email" value="{{ r.email }}"><input type="hidden" name="action" value="remove"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <form method="post" action="{{ url_for('pages.admin_approver') }}" class="form-card form-after">
+    {{ csrf() }}
+    <div class="form-grid">
+      <label class="field"><span>Email</span><input type="email" name="email" required placeholder="name@{{ domains|first }}"><small>They need access to Secure Share first.</small></label>
+      <label class="field"><span>Approves as</span><select name="team">{% for k, v in teams.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="row"><button class="btn" type="submit">Save approver</button></div>
+  </form>
+</section>
 {% endblock %}

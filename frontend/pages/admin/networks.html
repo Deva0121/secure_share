@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, csrf, empty, page_header with context %}
+{% block title %}Networks{% endblock %}
+{% block content %}
+{{ page_header("Networks", "Choose the public and private IP addresses Secure Share can be used from, such as an office or VPN.") }}
+{% if missing %}<div class="alert alert-warn" role="status">{{ icon("alert", 18) }}<span>You can't create a ticket until someone can approve it. Still needed: {{ missing|join(" and ") }}. <a href="{{ url_for('pages.admin_access') }}#approvers">Add approvers</a></span></div>{% endif %}
+<div class="work card">
+<div>
+  <form method="post" action="{{ url_for('pages.admin_network_add') }}" class="form-card card">
+    {{ csrf() }}<h2>Request a new address</h2>
+    <div class="form-grid">
+      <label class="field"><span>IP address or range</span><input name="network" required maxlength="64" spellcheck="false" autocapitalize="off" placeholder="203.0.113.10" value="{{ form.get('network', '') }}"><small>For a range, add its size: 203.0.113.0/24 or 10.20.0.0/16</small></label>
+      <label class="field"><span>Name</span><input name="label" required minlength="2" maxlength="80" placeholder="Head office" value="{{ form.get('label', '') }}"></label>
+    </div>
+    <label class="field"><span>Why is it needed?</span><input name="reason" required minlength="5" maxlength="500" placeholder="New office opens on Monday" value="{{ form.get('reason', '') }}"></label>
+    <div class="form-grid"><label class="field"><span>Priority</span><select name="priority">{% for p in priorities %}<option value="{{ p }}"{% if p == form.get("priority", "medium") %} selected{% endif %}>{{ p|capitalize }}</option>{% endfor %}</select></label></div>
+    <div class="row"><button class="btn btn-primary" type="submit"{% if missing %} disabled{% endif %}>Create ticket</button></div>
+  </form>
+  {% if open_tickets %}
+  <section class="card">
+    <div class="card-head"><h2>Waiting for approval</h2><a href="{{ url_for('pages.tickets') }}">See all tickets</a></div>
+    <ul class="list">{% for t in open_tickets %}<li class="list-item"><div><a class="strong" href="{{ url_for('pages.ticket', tid=t.id) }}">{{ t.number }}: {{ t.action }} {{ t.shown }}</a><p class="meta small muted"><span>{{ t.label }}</span><span>{{ t.priority|capitalize }} priority</span><span>Needs {{ t.waiting_for|join(" and ")|lower }}</span></p></div>{{ badge("Pending", "pending") }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  <section class="card">
+    <h2>Allowed addresses</h2>
+    {% if rows %}
+    <table class="table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Added</th><th scope="col">Remove</th></tr></thead>
+      <tbody>{% for r in rows %}<tr>
+        <td><span class="strong wrap">{{ r.label }}</span>{% if r.here %}<br><span class="small muted">You're here now</span>{% endif %}</td>
+        <td class="mono nowrap">{{ r.shown }}</td>
+        <td>{{ r.added_at|ts }}<br><span class="small muted">{% if r.ticket_id %}<a href="{{ url_for('pages.ticket', tid=r.ticket_id) }}">{{ "NET-%04d"|format(r.ticket_id) }}</a>{% else %}By {{ r.added_by }}{% endif %}</span></td>
+        <td>{% if r.open_ticket %}<a class="small" href="{{ url_for('pages.ticket', tid=r.open_ticket) }}">{{ "NET-%04d"|format(r.open_ticket) }} is open</a>{% else %}<form method="post" action="{{ url_for('pages.admin_network_remove') }}" class="row">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><input name="reason" class="input-inline" required minlength="5" maxlength="500" placeholder="Reason" aria-label="Why remove {{ r.shown }}?"><button class="btn btn-sm" type="submit"{% if missing %} disabled{% endif %}>Create ticket</button></form>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    {% else %}{{ empty("Secure Share works from any address", "The limit starts when the first address is approved.") }}{% endif %}
+  </section>
+</div>
+<aside class="slip" aria-labelledby="slip-title">
+  <h2 id="slip-title">How it works</h2>
+  <ul class="facts">
+    <li><strong>Your address now</strong><span class="mono wrap">{{ ip }}</span></li>
+    <li><strong>Every change is a ticket</strong>It takes effect once a manager and the firewall team both approve.</li>
+    <li><strong>Everyone is covered</strong>From any other address, nobody can sign in or open a page, administrators included.</li>
+    <li><strong>Blocked attempts are recorded</strong>Auditors see the address and the time.</li>
+  </ul>
+</aside>
+</div>
+{% endblock %}

@@ -79,7 +79,7 @@ class PortalConfig:
     defender_path: str = r"%ProgramFiles%\Windows Defender\MpCmdRun.exe"
     dev_login: bool = False
     keystore: str = "os"
-    expiry_options: tuple[int, ...] = (5, 15, 30, 60)
+    expiry_options: tuple[int, ...] = (5, 15, 30, 60, 120, 240, 360)
     view_durations: tuple[int, ...] = (15, 30, 60)
     default_view_seconds: int = 30
     grant_minutes: int = 15
@@ -260,7 +260,7 @@ def parse_config(raw: dict, base_dir: Path | None = None) -> PortalConfig:
         trusted_proxy_count=tpc, kek_provider=kek, scanner=scanner,
         defender_path=str(p.get("defender_path", PortalConfig.defender_path)),
         dev_login=dev_login is True, keystore=keystore,
-        expiry_options=_ints(p.get("expiry_options", [5, 15, 30, 60]), "expiry_options", 1, 43200),
+        expiry_options=_ints(p.get("expiry_options", [5, 15, 30, 60, 120, 240, 360]), "expiry_options", 1, 43200),
         view_durations=view, default_view_seconds=dvs,
         grant_minutes=pos("grant_minutes", 15, 1440), stepup_seconds=pos("stepup_seconds", 300, 3600),
         pgp_mode=pgp_mode, pgp_key_days=pos("pgp_key_days", 365, 3650),
