@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_ui.html" import status_badge, page_header with context %}
+{% block title %}Audit event {{ e.id }}{% endblock %}
+{% block content %}
+{{ page_header("Audit event #" ~ e.id, e.ts|ts) }}
+<section class="card">
+  <dl class="dl">
+    <dt>Event</dt><dd class="mono">{{ e.event }}</dd>
+    <dt>Outcome</dt><dd>{{ status_badge(e.outcome) }}</dd>
+    <dt>Actor</dt><dd>{{ e.actor_upn or "system" }}{% if e.actor_oid %} <span class="muted small mono">({{ e.actor_oid }})</span>{% endif %}</dd>
+    <dt>Reference</dt><dd class="mono small">{{ e.share_ref or "—" }}</dd>
+    {% for k, v in details.items() %}<dt>{{ k|replace('_', ' ')|capitalize }}</dt><dd class="mono small">{{ v }}</dd>{% endfor %}
+    <dt>Previous MAC</dt><dd class="mono small wrap">{{ e.prev_mac }}</dd>
+    <dt>MAC</dt><dd class="mono small wrap">{{ e.mac }}</dd>
+  </dl>
+  <a class="btn btn-ghost" href="{{ url_for('pages.audit') }}">Back to audit log</a>
+</section>
+{% endblock %}

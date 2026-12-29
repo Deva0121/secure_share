@@ -1,0 +1,14 @@
+.reveal { max-width: 720px; border-color: #bfe1e4; box-shadow: var(--shadow-2); }
+.reveal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4); }
+.countdown { display: flex; align-items: baseline; gap: 2px; color: var(--c-primary); font-variant-numeric: tabular-nums; }
+.countdown-num { font-size: 40px; font-weight: 700; line-height: 1; }
+.countdown-unit { font-weight: 700; }
+.countdown.low { color: var(--c-error); }
+.meter { height: 4px; background: var(--c-line-2); border-radius: var(--r-pill); overflow: hidden; margin: var(--s-3) 0 var(--s-4); }
+.meter-fill { display: block; height: 100%; width: 100%; background: var(--c-primary); transform-origin: left center; }
+.meter-fill.w-0 { transform: scaleX(0); }
+.secret-value { margin: 0 0 var(--s-4); padding: var(--s-4); background: var(--c-nav); color: #f1f6fc; border-radius: var(--r-md); font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; }
+.reveal.concealed .secret-value { filter: blur(10px); user-select: none; }
+.reveal.destroyed .secret-value, .reveal.destroyed .reveal-actions, .reveal.destroyed .meter { display: none; }
+.reveal-actions { display: flex; gap: var(--s-2); margin-bottom: var(--s-3); }
+.reveal-actions form { margin: 0; }

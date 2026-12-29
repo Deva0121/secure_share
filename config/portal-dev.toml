@@ -1,0 +1,40 @@
+# Secure Share portal: local development.
+# Dev sign-in also requires the env var SSD_ALLOW_DEV_LOGIN=1.
+# All IDs below are deliberately fake.
+
+# Sign in with Okta (example.com users).
+# In Okta admin (https://your-org-admin.okta.com): Applications > Create App Integration >
+# OIDC - OpenID Connect > Web Application. Sign-in redirect URI: http://127.0.0.1:8080/auth/callback
+# Put the app's Client ID below and its Client secret in the SSD_OIDC_CLIENT_SECRET env variable.
+[auth]
+mode = "okta_oidc"
+issuer = "https://your-org.okta.com"        # Okta org authorization server (no -admin)
+client_id = "0oa1b2c3d4E5f6G7h8i9"
+allowed_domains = ["example.com"]
+scopes = ["openid", "profile", "email"]
+# Okta reports MFA in the token's "amr" claim. Keep true and require MFA in the app's sign-on policy.
+require_mfa = true
+
+[portal]
+environment = "development"
+public_origin = "http://127.0.0.1:8080"
+bind_host = "127.0.0.1"
+port = 8080
+data_dir = "../var/portal-dev"
+kek_provider = "local-dev"
+scanner = "dev-eicar"
+keystore = "memory"
+dev_login = true
+# domain  = every verified @example.com user assigned to the Okta app may sign in (as "user");
+#           admins/auditors and blocked users are managed on the Access page.
+# managed = only people explicitly granted on the Access page.  idp = roles from Okta groups.
+access_source = "domain"
+bootstrap_admins = ["admin@example.com"]   # CHANGE to your own @example.com Okta login
+expiry_options = [5, 15, 30, 60]
+view_durations = [15, 30, 60]
+default_view_seconds = 30
+grant_minutes = 15
+stepup_seconds = 300
+pgp_mode = "prefer"
+pgp_key_days = 365
+max_file_bytes = 104857600   # 100 MiB in dev

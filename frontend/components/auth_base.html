@@ -1,0 +1,31 @@
+{% from "_ui.html" import icon, brand, copyright_line, csrf with context %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}Sign in{% endblock %} · AmbariCloud Secure Share</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/styles/base.css">
+  <link rel="stylesheet" href="/ui/styles/pages/auth.css">
+</head>
+<body class="auth-body">
+<main id="main" class="auth-wrap">
+  <section class="auth-card">
+    <div class="auth-brand">{{ brand(44) }}</div>
+    {% block content %}{% endblock %}
+  </section>
+  <aside class="auth-aside" aria-hidden="true">
+    <ul class="auth-points">
+      <li>{{ icon("lock", 18) }}<span>AES-256-GCM encryption at rest</span></li>
+      <li>{{ icon("check", 18) }}<span>Owner approval before every view</span></li>
+      <li>{{ icon("eye", 18) }}<span>One-time, timed reveal</span></li>
+      <li>{{ icon("audit", 18) }}<span>Tamper-evident audit trail</span></li>
+    </ul>
+  </aside>
+</main>
+<footer class="footer footer-auth">{{ copyright_line() }}</footer>
+<script src="/ui/scripts/base.js"></script>
+</body>
+</html>

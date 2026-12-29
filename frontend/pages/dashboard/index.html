@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% call page_header("Good to see you, " ~ actor.name.split(' ')[0], "Here's what needs your attention.") %}
+  {% if actor.can(P.CREATE_SECRET) %}<a class="btn btn-primary" href="{{ url_for('pages.secret_new') }}">{{ icon("plus", 18) }}<span>New secret</span></a>{% endif %}
+{% endcall %}
+
+{% if counts %}
+<div class="stats">
+  <a class="stat" href="{{ url_for('pages.secrets_sent') }}"><span class="stat-label">Active secrets you shared</span><span class="stat-value">{{ counts.sent_active }}</span></a>
+  <a class="stat" href="{{ url_for('pages.secrets_received') }}"><span class="stat-label">Shared with you</span><span class="stat-value">{{ counts.received }}</span></a>
+  <a class="stat{% if counts.approvals %} stat-attention{% endif %}" href="{{ url_for('pages.approvals') }}"><span class="stat-label">Waiting for your approval</span><span class="stat-value">{{ counts.approvals }}</span></a>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Approvals</h2><a href="{{ url_for('pages.approvals') }}" class="link">View all</a></div>
+    {% if approvals %}
+    <ul class="list">{% for r in approvals %}
+      <li class="list-item"><div><a href="{{ url_for('pages.secret_detail', sid=r.secret_id) }}" class="strong">{{ r.name }}</a><p class="muted small">{{ r.recipient_email }} · {{ r.created_at|rel }}</p></div>{{ badge("Pending", "pending") }}</li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("Nothing to approve", "Requests for your secrets will show up here.") }}{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Shared with you</h2><a href="{{ url_for('pages.secrets_received') }}" class="link">View all</a></div>
+    {% if received %}
+    <ul class="list">{% for r in received %}
+      <li class="list-item"><div><a href="{{ url_for('pages.secret_detail', sid=r.id) }}" class="strong">{{ r.name }}</a><p class="muted small">From {{ r.owner_email }} · expires {{ r.expires_at|rel }}</p></div>{{ status_badge(r.my_status) }}</li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("Nothing shared with you yet") }}{% endif %}
+  </section>
+</div>
+{% endif %}
+
+{% if actor.can(P.VIEW_AUDIT) %}
+<section class="card">
+  <div class="card-head"><h2>Audit integrity</h2><a href="{{ url_for('pages.audit') }}" class="link">Open audit log</a></div>
+  {% if chain_ok %}<p class="row">{{ badge("Chain intact", "ok") }}<span class="muted">Every audit record verifies against the HMAC chain.</span></p>
+  {% else %}<p class="row">{{ badge("Chain broken", "error") }}<span>Audit records have been altered. Investigate immediately.</span></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

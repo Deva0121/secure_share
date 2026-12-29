@@ -1,0 +1,12 @@
+{% extends "auth_base.html" %}
+{% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
+{% block title %}Confirm identity{% endblock %}
+{% block content %}
+<h1 class="auth-title">Confirm it's you</h1>
+<p class="muted">This action needs a recent sign-in. In production you'll re-authenticate with your identity provider and MFA.</p>
+<form method="post" action="{{ url_for('auth.dev_stepup') }}" class="stack">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-primary btn-block">{{ icon("shield", 18) }}<span>Confirm (dev)</span></button>
+</form>
+<a class="btn btn-ghost btn-block" href="{{ next }}">Cancel</a>
+{% endblock %}

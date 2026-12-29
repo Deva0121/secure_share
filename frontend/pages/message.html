@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="card card-narrow message-card">
+  <span class="message-code">{{ status }}</span>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ message }}</p>
+  <div class="row"><a class="btn btn-primary" href="/">Go to dashboard</a></div>
+</section>
+{% endblock %}

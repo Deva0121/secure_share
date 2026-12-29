@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, csrf, empty, page_header with context %}
+{% block title %}Keys{% endblock %}
+{% block content %}
+{{ page_header("Settings") }}
+<nav class="tabs" aria-label="Settings"><a class="tab" href="{{ url_for('pages.settings') }}">Profile</a><a class="tab active" aria-current="page" href="{{ url_for('pages.settings_keys') }}">Keys</a><a class="tab" href="{{ url_for('pages.settings_notifications') }}">Notifications</a></nav>
+<section class="card">
+  <h2>Sealing keys</h2>
+  <p class="muted">With recipient sealing, secrets shared with you are also sealed to your personal X25519 key and signed with the sender's Ed25519 key. Private keys stay in the server's OS keystore.</p>
+  <p>Sealing on this portal is <strong>{{ pgp_mode }}</strong>{% if pgp_mode == "required" %}: people can't share secrets with you until you have a key{% endif %}.</p>
+  {% if key %}
+  <dl class="dl"><dt>Fingerprint</dt><dd class="mono small wrap">{{ key.fingerprint }}</dd><dt>Expires</dt><dd>{{ key.expires_at|ts }}</dd></dl>
+  {% else %}{{ empty("You don't have sealing keys yet") }}{% endif %}
+  <form method="post" action="{{ url_for('pages.settings_keys_generate') }}"{% if key %} data-confirm="Rotate your keys? Secrets already sealed to the old key can no longer be opened."{% endif %}>
+    {{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon("key", 16) }}<span>{{ "Rotate keys" if key else "Generate keys" }}</span></button>
+  </form>
+</section>
+{% endblock %}
