@@ -1,4 +1,4 @@
-# AmbariCloud Secure Share: Portal
+# Secure Share: Portal
 
 This is a web portal for sharing secrets and files inside AmbariCloud. Each secret goes through a fixed sequence:
 
