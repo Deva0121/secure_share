@@ -111,9 +111,9 @@ class PortalService:
         return time.time() - actor.auth_time <= self.cfg.stepup_seconds
 
     def audit(self, event: str, outcome: str, actor: Actor | None = None, ref: str | None = None,
-              details: dict | None = None) -> None:
-        self.audit_store.append(event, outcome, actor_oid=actor.oid if actor else None,
-                                actor_upn=actor.email if actor else None, ref=ref, details=details)
+              details: dict | None = None) -> int:
+        return self.audit_store.append(event, outcome, actor_oid=actor.oid if actor else None,
+                                       actor_upn=actor.email if actor else None, ref=ref, details=details)
 
     def notify(self, email: str, kind: str, ref: str | None, text: str) -> None:
         self.db.run("INSERT INTO notifications(email, ts, kind, ref, text) VALUES (?,?,?,?,?)",

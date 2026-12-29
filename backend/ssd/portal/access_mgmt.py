@@ -73,6 +73,25 @@ class AccessDirectory:
             self.db.run("UPDATE app_access SET oid=? WHERE email=? AND oid IS NULL", (oid, email))
         return Role(row["role"])
 
+    def dev_role(self, email: str, role: Role) -> None:
+        """Development sign-in only (the caller checks all three switches): try the portal in any role."""
+        now = time.time()
+        self.db.run("INSERT INTO app_access(email, role, status, granted_by, granted_at, justification)"
+                    " VALUES (?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role, status='active',"
+                    " expires_at=NULL, granted_by=excluded.granted_by, granted_at=excluded.granted_at,"
+                    " justification=excluded.justification",
+                    (email, role.value, "active", "dev:sign-in", now, "developer sign-in"))
+        self._history(email, "dev_role", role.value, "system", "developer sign-in", None)
+        self.end_sessions(email)
+        self.svc.audit("access.dev_role", "success", details={"target": mask_email(email), "role": role.value})
+
+    def role_counts(self, actor: Actor) -> dict[str, int]:
+        self.svc.require(actor, Permission.GRANT_ACCESS)
+        out = {r.value: 0 for r in ROLE_CHOICES}
+        for r in self.db.all("SELECT role, COUNT(*) n FROM app_access WHERE status='active' GROUP BY role"):
+            out[r["role"]] = r["n"]
+        return out
+
     def still_active(self, email: str) -> bool:
         row = self.db.one("SELECT status, expires_at FROM app_access WHERE email=?", (email,))
         return bool(row and row["status"] == "active" and (not row["expires_at"] or row["expires_at"] >= time.time()))

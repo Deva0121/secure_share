@@ -13,45 +13,31 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="topbar">
-  <a class="topbar-brand" href="/">{{ brand(36) }}</a>
-  {% if environment != "production" %}<span class="env-pill">{{ environment|capitalize }}</span>{% endif %}
-  <div class="topbar-spacer"></div>
-  {% if actor %}
-  <a class="icon-btn" href="{{ url_for('pages.settings_notifications') }}" aria-label="Notifications{% if unread %} ({{ unread }} unread){% endif %}">
-    {{ icon("bell", 20) }}{% if unread %}<span class="dot">{{ unread if unread < 100 else "99+" }}</span>{% endif %}
-  </a>
-  <div class="user-chip">
-    <span class="user-name">{{ actor.name }}</span><span class="user-role">{{ role_labels.get(actor.primary_role.value) }}</span>
-  </div>
-  <form method="post" action="{{ url_for('auth.logout') }}" class="inline">
-    {{ csrf() }}<button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
-  </form>
-  {% endif %}
-</header>
-<div class="shell{% if not actor %} shell-bare{% endif %}">
-  {% if actor %}
-  <nav class="sidenav" aria-label="Main">
-    {% for section, items in nav %}
-    <div class="nav-section">
-      {% if items|length > 1 %}<span class="nav-label">{{ section }}</span>{% endif %}
-      {% for icon_name, label, endpoint, perm in items %}
-      <a href="{{ url_for(endpoint) }}" class="nav-link{% if current == endpoint %} active{% endif %}"{% if current == endpoint %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span>{{ label }}</span></a>
-      {% endfor %}
+<header class="masthead">
+  <div class="masthead-in">
+    <a class="brand-link" href="/">{{ brand(40) }}</a>
+    {% if actor %}
+    <nav class="tabs-main" aria-label="Main">{% for section, endpoint in sections %}<a class="tab-main{% if section == current_section %} active{% if not subnav %} alone{% endif %}{% endif %}" href="{{ url_for(endpoint) }}"{% if section == current_section %} aria-current="true"{% endif %}>{{ section }}</a>{% endfor %}</nav>
+    <div class="who">
+      <a class="icon-btn" href="{{ url_for('pages.settings_notifications') }}" aria-label="Notifications{% if unread %} ({{ unread }} unread){% endif %}">{{ icon("bell", 20) }}{% if unread %}<span class="dot">{{ unread if unread < 100 else "99+" }}</span>{% endif %}</a>
+      <span class="who-name">{{ actor.name }}<span class="who-role">{{ role_labels.get(actor.primary_role.value) }}</span></span>
+      <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button type="submit">Sign out</button></form>
     </div>
-    {% endfor %}
-  </nav>
-  {% endif %}
-  <main id="main" class="main">
+    {% endif %}
+  </div>
+</header>
+{% if subnav %}
+<nav class="subnav" aria-label="{{ current_section }}"><div class="subnav-in">{% for label, endpoint, perm in subnav %}<a href="{{ url_for(endpoint) }}"{% if here == endpoint %} class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div></nav>
+{% endif %}
+<main id="main" class="main">
     {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}
     <div class="toasts">{% for cat, m in msgs %}
       <div class="toast toast-{{ cat }}" role="status">{{ icon("ok" if cat == "ok" else "alert", 18) }}<span>{{ m }}</span><button type="button" class="toast-close" data-dismiss aria-label="Dismiss">{{ icon("x", 16) }}</button></div>
     {% endfor %}</div>
     {% endif %}{% endwith %}
     {% block content %}{% endblock %}
-  </main>
-</div>
-<footer class="footer">{{ copyright_line() }}</footer>
+</main>
+<footer class="footer"><div class="footer-in">{{ copyright_line() }}{% if environment != "production" %}<span>{{ environment|capitalize }} environment</span>{% endif %}</div></footer>
 <script src="/ui/scripts/base.js"></script>
 {% block scripts %}{% endblock %}
 </body>

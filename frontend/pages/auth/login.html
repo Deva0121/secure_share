@@ -2,8 +2,7 @@
 {% from "_ui.html" import icon, badge, role_badge, status_badge, csrf, empty, page_header with context %}
 {% block title %}Sign in{% endblock %}
 {% block content %}
-<h1 class="auth-title">Secrets that open once</h1>
-<p>Sign in to share passwords, keys and files with colleagues. The owner decides who sees each secret, and every step is recorded.</p>
+<h1 class="auth-title">Sign in</h1>
 {% if message %}<div class="alert alert-error" role="alert">{{ icon("alert", 18) }}<span>{{ message }}</span></div>{% endif %}
 <a class="btn btn-primary btn-block" href="{{ url_for('auth.start', next=next) }}"><span>Continue with {{ provider_name or "your account" }}</span></a>
 <p class="fine">{% if require_mfa %}Multi-factor authentication is required. {% else %}Turn on 2-Step Verification for your account. {% endif %}Only {{ domains|join(', ') }} accounts can sign in.</p>
@@ -15,6 +14,9 @@
     <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="username" placeholder="name@example.com"></label>
     {% if idp_mode %}
     <label class="field"><span>Role</span><select name="role"><option value="user">User</option><option value="administrator">Administrator</option><option value="auditor">Auditor</option></select></label>
+    {% endif %}
+    {% if not idp_mode %}
+    <label class="field"><span>Try it as</span><select name="role"><option value="">My current role</option><option value="user">User</option><option value="administrator">Administrator</option><option value="auditor">Auditor</option></select></label>
     {% endif %}
     <button type="submit" class="btn btn-secondary btn-block">Sign in (dev)</button>
   </form>

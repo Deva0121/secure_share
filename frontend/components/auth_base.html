@@ -1,4 +1,4 @@
-{% from "_ui.html" import icon, brand, envelope, copyright_line, csrf with context %}<!doctype html>
+{% from "_ui.html" import icon, brand, copyright_line, csrf with context %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -11,15 +11,16 @@
   <link rel="stylesheet" href="/ui/styles/pages/auth.css">
 </head>
 <body class="auth-body">
-<main id="main" class="auth-wrap">
-  <section class="auth-card">
-    <div class="auth-brand">{{ brand(44) }}</div>
-    {% block content %}{% endblock %}
-  </section>
-  <aside class="auth-aside" aria-hidden="true">
-    {{ envelope() }}
+<div class="auth-wrap">
+  <aside class="auth-story">
+    {{ brand(48) }}
+    <p class="auth-line">Pass it on.<br>Leave no copy.</p>
+    <ul class="auth-roles"><li><strong>Users</strong> share secrets and files, and decide who opens them.</li><li><strong>Administrators</strong> manage people, not other people's secrets.</li><li><strong>Auditors</strong> see every scan and every step.</li></ul>
   </aside>
-</main>
+  <main id="main" class="auth-card">
+    {% block content %}{% endblock %}
+  </main>
+</div>
 <footer class="footer footer-auth">{{ copyright_line() }}</footer>
 <script src="/ui/scripts/base.js"></script>
 </body>

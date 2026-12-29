@@ -5,7 +5,7 @@
 .countdown.low { color: var(--wax); }
 .meter { height: 6px; background: var(--rule); margin: var(--s-4) 0 0; }
 .meter-fill { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left center; }
-.secret-value { position: relative; overflow: hidden; margin: 0 0 var(--s-5); padding: var(--s-6) var(--s-5); min-height: 128px; border: 2px solid var(--ink); border-top: 0; color: var(--ink-deep); font-size: 24px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.secret-value { position: relative; overflow: hidden; margin: 0 0 var(--s-5); padding: var(--s-6) var(--s-5); min-height: 128px; border: 1.5px solid #7b8f87; border-top: 0; color: var(--ink-deep); font-size: 24px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* The one animated moment: the security tint lifts off the value, and drops back when you look away. */
 .secret-value::after { content: ""; position: absolute; inset: 0; background: var(--tint); transform: translateY(-101%); transition: transform .18s ease-in; animation: unseal .7s cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
 .reveal.concealed .secret-value { user-select: none; }

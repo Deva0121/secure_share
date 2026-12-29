@@ -59,6 +59,7 @@ flowchart LR
 | I5 | Exports leak secrets / spreadsheet formula injection | Exports built from audit rows only; cells neutralised | `test_exports_contain_no_secret_values`, `test_csv_formula_injection_neutralised` |
 | D1 | Brute force / flooding | Per-IP rate limits (general, auth, PIN); Waitress body/connection limits | `test_rate_limit`, `test_pin_backoff_and_lockout` |
 | D2 | Disk exhaustion via uploads | Per-file and count limits; free-space check | `test_size_limit` |
+| M1 | Malware shared as a file or as text | Everything but passwords inspected; blocked unless explicitly clean; stored bytes must match the scanned hash; results kept for auditors | `test_inspection.py` |
 | E1 | Standard user reaches admin functions | `PortalService.require()` on every operation | `test_standard_user_cannot_call_admin_ops`, `test_admin_pages_forbidden_for_user` |
 | E2 | Admin bypasses owner approval | Approve is owner-only in the service; no admin path | `test_only_owner_can_approve_no_admin_bypass` |
 | E3 | Auditor decrypts data | Auditor role has no secret/file permissions | `test_auditor_read_only`, `test_idor_non_recipient_gets_404` |

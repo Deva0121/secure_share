@@ -2,8 +2,7 @@
 {% from "_ui.html" import icon, badge, csrf, empty, page_header with context %}
 {% block title %}Keys{% endblock %}
 {% block content %}
-{{ page_header("Settings") }}
-<nav class="tabs" aria-label="Settings"><a class="tab" href="{{ url_for('pages.settings') }}">Profile</a><a class="tab active" aria-current="page" href="{{ url_for('pages.settings_keys') }}">Keys</a><a class="tab" href="{{ url_for('pages.settings_notifications') }}">Notifications</a></nav>
+{{ page_header("Your keys") }}
 <section class="card">
   <h2>Sealing keys</h2>
   <p class="muted">Secrets and files shared with you are sealed to your personal keys using hybrid post-quantum encryption: opening one without the keys means breaking both a classical and a post-quantum algorithm. Private keys stay in the server's keystore.</p>

@@ -2,10 +2,9 @@
 {% from "_ui.html" import icon, badge, csrf, empty, page_header with context %}
 {% block title %}Notifications{% endblock %}
 {% block content %}
-{{ page_header("Settings") }}
-<nav class="tabs" aria-label="Settings"><a class="tab" href="{{ url_for('pages.settings') }}">Profile</a>{% if actor.can(P.MANAGE_KEYS) %}<a class="tab" href="{{ url_for('pages.settings_keys') }}">Keys</a>{% endif %}<a class="tab active" aria-current="page" href="{{ url_for('pages.settings_notifications') }}">Notifications</a></nav>
+{{ page_header("Notifications") }}
 <section class="card">
-  <div class="card-head"><h2>Notifications</h2>{% if unread %}<form method="post" action="{{ url_for('pages.settings_notifications_read') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all read</button></form>{% endif %}</div>
+  <div class="card-head"><h2>Latest</h2>{% if unread %}<form method="post" action="{{ url_for('pages.settings_notifications_read') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all read</button></form>{% endif %}</div>
   {% if rows %}
   <ul class="list">{% for n in rows %}
     <li class="list-item{% if not n.read %} unread{% endif %}"><div>{% if n.ref and n.kind.startswith(('secret', 'request')) %}<a href="{{ url_for('pages.secret_detail', sid=n.ref) }}">{{ n.text }}</a>{% elif n.kind.startswith('file') %}<a href="{{ url_for('pages.files') }}">{{ n.text }}</a>{% else %}{{ n.text }}{% endif %}<p class="small muted">{{ n.ts|rel }}</p></div>{% if not n.read %}{{ badge("New", "pending") }}{% endif %}</li>

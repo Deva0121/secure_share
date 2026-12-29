@@ -28,7 +28,7 @@ def fmt_bytes(n: int | None) -> str:
     n = n or 0
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f}".removesuffix(".0") + f" {unit}"
         n /= 1024
     return f"{n} B"
 

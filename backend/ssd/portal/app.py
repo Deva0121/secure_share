@@ -28,6 +28,7 @@ from .crypto_store import Vault, get_kek_provider
 from .db import PortalDB
 from .display import fmt_bytes, fmt_ts, mask_email, relative
 from .files import FilesService
+from .inspection import VERDICTS, InspectionService, runs_code
 from .pgp import KEYRING_SERVICE, SUITE_LABEL, PgpService, pq_available
 from .scanner import Scanner, get_scanner
 from .secrets import SECRET_TYPES, SecretsService
@@ -51,6 +52,7 @@ class Portal:
     secrets: SecretsService
     files: FilesService
     scanner: Scanner
+    inspection: InspectionService
     webauth: WebAuth
     keystore: KeyStore
 
@@ -82,9 +84,11 @@ def build_portal(cfg: PortalConfig, *, provider: OidcProvider | None = None, key
     scanner = scanner or get_scanner(cfg)
     if provider is None:
         provider = OidcProvider(cfg.auth.effective_issuer, cfg.auth.client_id, list(cfg.auth.scopes))
+    inspection = InspectionService(svc, scanner)
     return Portal(cfg=cfg, db=db, audit=audit, svc=svc, access=access, vault=vault, pgp=pgp,
-                  secrets=SecretsService(svc, vault, pgp, ks.get_or_create("pin-pepper")),
-                  files=FilesService(svc, vault, scanner, pgp), scanner=scanner,
+                  secrets=SecretsService(svc, vault, pgp, ks.get_or_create("pin-pepper"), inspection),
+                  files=FilesService(svc, vault, scanner, pgp, inspection), scanner=scanner,
+                  inspection=inspection,
                   webauth=WebAuth(cfg, db, svc, access, provider), keystore=ks)
 
 
@@ -126,35 +130,49 @@ def create_app(cfg: PortalConfig, **kw) -> Flask:
 
 
 def _template_globals(app: Flask, portal: Portal) -> None:
+    # (section, [(label, endpoint, permission)]). The first visible page is where the section tab goes.
     nav = [
-        ("Overview", [("dashboard", "Dashboard", "pages.dashboard", Permission.VIEW_OWN)]),
-        ("Secrets", [("plus", "New secret", "pages.secret_new", Permission.CREATE_SECRET),
-                     ("send", "Sent", "pages.secrets_sent", Permission.VIEW_OWN),
-                     ("inbox", "Received", "pages.secrets_received", Permission.REQUEST_SECRET),
-                     ("check", "Approvals", "pages.approvals", Permission.APPROVE_REQUEST),
-                     ("clock", "My requests", "pages.my_requests", Permission.REQUEST_SECRET)]),
-        ("Files", [("file", "Files", "pages.files", Permission.SHARE_FILES)]),
-        ("Governance", [("audit", "Audit log", "pages.audit", Permission.VIEW_AUDIT),
-                        ("users", "Access", "pages.admin_access", Permission.GRANT_ACCESS),
-                        ("shield", "Roles", "pages.admin_roles", Permission.VIEW_ROLES),
-                        ("scan", "Security", "pages.admin_security", Permission.VIEW_SECURITY)]),
-        ("Account", [("gear", "Settings", "pages.settings", None)]),
+        ("Home", [("Home", "pages.dashboard", None)]),
+        ("Secrets", [("Share a secret", "pages.secret_new", Permission.CREATE_SECRET),
+                     ("Received", "pages.secrets_received", Permission.REQUEST_SECRET),
+                     ("Sent", "pages.secrets_sent", Permission.VIEW_OWN),
+                     ("Approvals", "pages.approvals", Permission.APPROVE_REQUEST),
+                     ("My requests", "pages.my_requests", Permission.REQUEST_SECRET)]),
+        ("Files", [("Files", "pages.files", Permission.SHARE_FILES)]),
+        ("Audit", [("Scan results", "pages.scans", Permission.VIEW_AUDIT),
+                   ("Event log", "pages.audit", Permission.VIEW_AUDIT)]),
+        ("Administration", [("People", "pages.admin_access", Permission.GRANT_ACCESS),
+                            ("Access history", "pages.admin_access_history", Permission.GRANT_ACCESS),
+                            ("Roles", "pages.admin_roles", Permission.VIEW_ROLES),
+                            ("Security", "pages.admin_security", Permission.VIEW_SECURITY)]),
+        ("Settings", [("Profile", "pages.settings", None), ("Keys", "pages.settings_keys", Permission.MANAGE_KEYS),
+                      ("Notifications", "pages.settings_notifications", None)]),
     ]
+    # Pages that aren't in the menu themselves, and the menu page they belong to.
+    parents = {"pages.secret_create": "pages.secret_new", "pages.secret_detail": "pages.secrets_received",
+               "pages.secret_retrieve": "pages.secrets_received", "pages.audit_event": "pages.audit"}
 
     @app.context_processor
     def _ctx():
         actor = g.get("actor")
-        visible = []
+        here = parents.get(request.endpoint or "", request.endpoint or "")
+        sections, subnav, current_section = [], [], ""
         if actor:
             for section, items in nav:
-                its = [i for i in items if i[3] is None or actor.can(i[3])]
-                if its:
-                    visible.append((section, its))
+                its = [i for i in items if i[2] is None or actor.can(i[2])]
+                if not its:
+                    continue
+                if section == "Administration" and not actor.can(Permission.GRANT_ACCESS):
+                    section = "Roles"  # auditors only see the role list here
+                sections.append((section, its[0][1]))
+                if any(i[1] == here for i in its):
+                    current_section, subnav = section, its if len(its) > 1 else []
         return {
-            "actor": actor, "nav": visible, "csrf_token": g.get("csrf", ""), "now": time.time(),
+            "actor": actor, "sections": sections, "subnav": subnav, "current_section": current_section, "here": here,
+            "csrf_token": g.get("csrf", ""), "now": time.time(),
             "unread": portal.svc.unread_count(actor) if actor else 0, "version": __version__,
             "environment": portal.cfg.environment, "role_labels": {r.value: l for r, l in ROLE_LABELS.items()},
-            "P": Permission, "year": dt.date.today().year, "current": request.endpoint or "",
+            "P": Permission, "year": dt.date.today().year, "runs_code": runs_code,
         }
 
     app.jinja_env.filters.update(mask_email=mask_email, ts=fmt_ts, bytes=fmt_bytes,
@@ -244,12 +262,18 @@ def index():
 def dashboard():
     a = _actor()
     p = _p()
-    ctx: dict = {"counts": None, "approvals": [], "received": []}
+    ctx: dict = {"counts": None, "approvals": [], "received": [], "people": None, "scans": None}
     if a.can(Permission.VIEW_OWN):
         ctx["counts"] = p.secrets.counts(a)
         ctx["approvals"] = p.secrets.approvals(a)[:5]
         ctx["received"] = [r for r in p.secrets.list_received(a) if r["status"] == "active"][:5]
+        ctx["files"] = [f for f in p.files.list_received(a) if f["status"] == "active"
+                        and f["expires_at"] > time.time()][:5]
+    if a.can(Permission.GRANT_ACCESS):
+        ctx["people"] = p.access.role_counts(a)
     if a.can(Permission.VIEW_AUDIT):
+        ctx["scans"] = p.inspection.counts(a)
+        ctx["scanner"] = p.scanner
         ctx["chain_ok"], _ = p.audit.verify_chain()
     return render_template("dashboard/index.html", **ctx)
 
@@ -301,7 +325,8 @@ def secret_detail(sid: str):
     a = _actor()
     d = _p().secrets.detail(a, sid)
     return render_template("secrets/detail.html", s=d, closed=request.args.get("closed") == "1",
-                           fresh=_p().svc.is_fresh(a))
+                           fresh=_p().svc.is_fresh(a),
+                           here="pages.secrets_sent" if d["is_owner"] else "pages.secrets_received")
 
 
 def _secret_action(sid: str, fn, ok_msg: str | None = None, dest: str | None = None):
@@ -397,18 +422,26 @@ def files():
     p = _p()
     return render_template("files/index.html", sent=p.files.list_sent(a), received=p.files.list_received(a),
                            expiry=p.cfg.file_expiry_hours, max_bytes=p.cfg.max_file_bytes,
-                           max_files=p.cfg.max_files_per_share)
+                           max_files=p.cfg.max_files_per_share, scanner=p.scanner)
 
 
 @pages.post("/files/upload")
 def files_upload():
     a = _actor()
+    wants_json = request.headers.get("Accept", "").startswith("application/json")
     up = [(fs.filename or "", fs.stream) for fs in request.files.getlist("files")]
     try:
-        ids = _p().files.upload(a, up, request.form.get("recipients", ""), _int("expires_hours"))
-        flash(f"{len(ids)} file{'s' if len(ids) != 1 else ''} scanned, encrypted and shared.", "ok")
+        results = _p().files.upload(a, up, request.form.get("recipients", ""), _int("expires_hours"))
     except (Invalid, Conflict) as e:
+        if wants_json:
+            return jsonify(error=e.public), e.status
         flash(e.public, "error")
+        return redirect(url_for("pages.files"))
+    if wants_json:
+        return jsonify(results=[{"name": r.name, "ok": r.ok, "verdict": r.verdict, "message": r.message}
+                                for r in results])
+    for r in results:
+        flash(r.message, "ok" if r.ok else "error")
     return redirect(url_for("pages.files"))
 
 
@@ -489,13 +522,50 @@ def audit_export():
                     headers={"Content-Disposition": f'attachment; filename="secure-share-audit-{stamp}.{fmt}"'})
 
 
+@pages.get("/audit/scans")
+def scans():
+    a = _actor()
+    p = _p()
+    p.svc.require(a, Permission.VIEW_AUDIT, stepup=True)
+    verdict = request.args.get("result") if request.args.get("result") in VERDICTS else None
+    rows = p.inspection.results(a, verdict)
+    p.svc.audit("scans.view", "success", a, details={"count": len(rows)})
+    return render_template("audit/scans.html", rows=rows, verdict=verdict, counts=p.inspection.counts(a),
+                           can_export=a.can(Permission.EXPORT_AUDIT))
+
+
+@pages.post("/audit/scans/export")
+def scans_export():
+    a = _actor()
+    p = _p()
+    p.svc.require(a, Permission.EXPORT_AUDIT, stepup=True)
+    rows = reports.scan_rows(p.inspection.results(a, request.form.get("result"), limit=10000))
+    p.svc.audit("scans.export", "success", a, details={"format": "csv", "count": len(rows)})
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return Response(reports.to_csv(rows, reports.SCAN_COLUMNS), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="secure-share-scans-{stamp}.csv"'})
+
+
 # ---- admin ------------------------------------------------------------------------------------
 @pages.get("/admin/access")
 def admin_access():
     a = _actor()
     p = _p()
-    return render_template("admin/access.html", rows=p.access.list(a), roles=ROLE_CHOICES,
+    return render_template("admin/access.html", rows=p.access.list(a), roles=ROLE_CHOICES, people=p.access.role_counts(a),
                            access_source=p.cfg.access_source, domains=p.cfg.auth.allowed_domains, fresh=p.svc.is_fresh(a))
+
+
+@pages.post("/admin/security/test-scanner")
+def admin_test_scanner():
+    p = _p()
+    checks = p.inspection.self_test(_actor(), p.files.quarantine)
+    failed = [label for label, ok in checks if not ok]
+    if failed:
+        flash(f"{p.scanner.label} failed: {', '.join(failed).lower()}. Sharing stays blocked where it can't inspect.",
+              "error")
+    else:
+        flash(f"{p.scanner.label} passed all {len(checks)} checks.", "ok")
+    return redirect(url_for("pages.admin_security"))
 
 
 @pages.post("/admin/access/grant")
@@ -553,7 +623,7 @@ def admin_security():
     checks = [
         ("Environment", p.cfg.environment, p.cfg.environment == "production"),
         ("Key encryption provider", p.cfg.kek_provider, p.cfg.kek_provider != "local-dev"),
-        ("Malware scanner", f"{p.scanner.name} ({'available' if p.scanner.available() else 'unavailable'})",
+        ("Malware scanner", f"{p.scanner.label} {p.scanner.version()} ({'available' if p.scanner.available() else 'not found'})",
          p.scanner.name == "defender" and p.scanner.available()),
         ("Developer sign-in", "enabled" if p.cfg.dev_login_enabled() else "disabled", not p.cfg.dev_login_enabled()),
         ("HTTPS origin", p.cfg.public_origin, p.cfg.https),
@@ -563,7 +633,8 @@ def admin_security():
         ("Recipient sealing", p.cfg.pgp_mode, p.cfg.pgp_mode != "off"),
         ("Post-quantum sealing", SUITE_LABEL if p.cfg.pgp_mode != "off" else "off", p.cfg.pgp_mode != "off"),
     ]
-    return render_template("admin/security.html", checks=checks, report=report)
+    return render_template("admin/security.html", checks=checks, report=report, scanner=p.scanner,
+                           engine=p.scanner.status())
 
 
 # ---- settings ---------------------------------------------------------------------------------

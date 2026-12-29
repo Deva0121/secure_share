@@ -91,7 +91,7 @@ class PortalConfig:
     directory: str = "local"
     session_idle_minutes: int = 15
     session_absolute_hours: int = 8
-    max_file_bytes: int = 2 * 1024**3
+    max_file_bytes: int = 1024**3
     max_files_per_share: int = 10
     max_secret_bytes: int = 64 * 1024
     max_recipients: int = 20
@@ -268,7 +268,7 @@ def parse_config(raw: dict, base_dir: Path | None = None) -> PortalConfig:
         directory=str(p.get("directory", "local")),
         session_idle_minutes=pos("session_idle_minutes", 15, 240),
         session_absolute_hours=pos("session_absolute_hours", 8, 24),
-        max_file_bytes=pos("max_file_bytes", 2 * 1024**3),
+        max_file_bytes=pos("max_file_bytes", 1024**3),
         max_files_per_share=pos("max_files_per_share", 10, 500),
         max_secret_bytes=pos("max_secret_bytes", 64 * 1024, 1024 * 1024),
         max_recipients=pos("max_recipients", 20, 500),

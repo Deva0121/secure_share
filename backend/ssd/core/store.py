@@ -20,7 +20,7 @@ DETAIL_ALLOWLIST = frozenset({
     "expires_minutes", "view_seconds", "one_time", "status", "request_id", "secret_id",
     "file_id", "verdict", "mode", "ip", "path", "filters", "method", "purpose", "error",
     "require_approval", "sealed", "previous_role", "action", "retry_after", "attempts",
-    "filename_ext", "environment",
+    "filename_ext", "environment", "engine", "threat", "duration_ms",
 })
 
 _SCHEMA = """
